@@ -1,0 +1,109 @@
+{
+  "compilerOptions": {
+    "target": "es2020",
+    "lib": [
+      "es2020",
+      "dom",
+      "dom.iterable"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "types": [
+      "vite/client",
+      "vitest/globals",
+      "node"
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@zaes/sidc": [
+        "packages/sidc/src/index.ts"
+      ],
+      "@zaes/sidc/catalog": [
+        "packages/sidc/src/catalog/index.ts"
+      ],
+      "@zaes/military-symbols": [
+        "packages/military-symbols/src/index.ts"
+      ],
+      "@zaes/military-symbols/map": [
+        "packages/military-symbols/src/map/index.ts"
+      ],
+      "@zaes/military-symbols/openlayers": [
+        "packages/military-symbols/src/openlayers/index.ts"
+      ],
+      "@zaes/military-symbols/maplibre": [
+        "packages/military-symbols/src/maplibre/index.ts"
+      ],
+      "@zaes/military-symbols/editor": [
+        "packages/military-symbols/src/editor/index.ts"
+      ],
+      "@zaes/symbology-engine": [
+        "../symbology-engine/packages/engine/src/index.ts",
+        "node_modules/@zaes/symbology-engine"
+      ],
+      "@zaes/symbology-engine/openlayers": [
+        "../symbology-engine/packages/engine/src/openlayers/index.ts",
+        "node_modules/@zaes/symbology-engine/dist/types/openlayers/index.d.ts"
+      ],
+      "@zaes/symbology-engine/maplibre": [
+        "../symbology-engine/packages/engine/src/maplibre/index.ts",
+        "node_modules/@zaes/symbology-engine/dist/types/maplibre/index.d.ts"
+      ],
+      "@zaes/symbology-editor": [
+        "../symbology-engine/packages/engine-editor/src/index.ts",
+        "node_modules/@zaes/symbology-editor"
+      ],
+      "ol": [
+        "node_modules/ol"
+      ],
+      "ol/*": [
+        "node_modules/ol/*"
+      ],
+      "maplibre-gl": [
+        "node_modules/maplibre-gl"
+      ],
+      "maplibre-gl/*": [
+        "node_modules/maplibre-gl/*"
+      ],
+      "geojson": [
+        "node_modules/@types/geojson"
+      ],
+      "@zaes/sidc/2525c": [
+        "packages/sidc/src/2525c/index.ts"
+      ],
+      "@zaes/military-symbols/2525d": [
+        "packages/military-symbols/src/2525d/index.ts"
+      ],
+      "@zaes/military-symbols/2525c": [
+        "packages/military-symbols/src/2525c/index.ts"
+      ],
+      "@zaes/military-symbols/2525b": [
+        "packages/military-symbols/src/2525b/index.ts"
+      ],
+      "@zaes/military-symbols/leaflet": [
+        "packages/military-symbols/src/leaflet/index.ts"
+      ],
+      "@zaes/military-symbols/arcgis": [
+        "packages/military-symbols/src/arcgis/index.ts"
+      ],
+      "@zaes/military-symbols/picker": [
+        "packages/military-symbols/src/picker/index.ts"
+      ],
+      "@zaes/military-symbols/app6b": [
+        "packages/military-symbols/src/app6b/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "packages/*/src",
+    "vite.config.mts"
+  ]
+}

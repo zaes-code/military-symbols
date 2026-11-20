@@ -1,0 +1,66 @@
+{
+  "name": "@zaes/sidc",
+  "version": "0.2.0",
+  "author": "ZAES",
+  "contributors": [
+    "Edwin Sanchez <edwin.sanchez@zaes.com>"
+  ],
+  "description": "MIL-STD-2525C, 2525D and 2525E symbol identification codes (SIDC): read, validate and write them. No dependencies.",
+  "keywords": [
+    "mil-std-2525",
+    "mil-std-2525e",
+    "mil-std-2525d",
+    "mil-std-2525c",
+    "app-6",
+    "sidc",
+    "military-symbols",
+    "military-symbology",
+    "symbology"
+  ],
+  "license": "MIT AND Apache-2.0",
+  "main": "dist/cjs/index.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/types/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js"
+    },
+    "./catalog": {
+      "types": "./dist/types/catalog/index.d.ts",
+      "import": "./dist/esm/catalog/index.js",
+      "require": "./dist/cjs/catalog/index.js"
+    },
+    "./2525c": {
+      "types": "./dist/types/2525c/index.d.ts",
+      "import": "./dist/esm/2525c/index.js",
+      "require": "./dist/cjs/2525c/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "typesVersions": {
+    "*": {
+      "catalog": [
+        "dist/types/catalog/index.d.ts"
+      ],
+      "2525c": [
+        "dist/types/2525c/index.d.ts"
+      ]
+    }
+  }
+}

@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Military Symbols</title>
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <!-- The stylesheet arrives with the script: until then the page stays hidden on its own
+             background, so a refresh shows no unstyled page (demo.css shows it). -->
+        <script>
+            // The theme picked in Settings, before anything is drawn, so the page never flashes the other one.
+            try {
+                const theme = JSON.parse(localStorage.getItem('military-symbols-sample:display') || '{}').theme;
+                if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+            } catch {}
+        </script>
+        <style>
+            html { background: #eef1f4; }
+            @media (prefers-color-scheme: dark) { html:not([data-theme='light']) { background: #0d1117; } }
+            html[data-theme='dark'] { background: #0d1117; }
+            body { visibility: hidden; }
+        </style>
+    </head>
+    <body>
+        <aside id="panel">
+            <header class="brand">
+                <svg class="mark" width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
+                    <rect x="3" y="7" width="26" height="18" rx="2" fill="var(--friend)" stroke="currentColor" stroke-width="2" />
+                    <path d="M3 7 29 25M29 7 3 25" stroke="currentColor" stroke-width="2" />
+                </svg>
+                <div>
+                    <h1>Military Symbols</h1>
+                    <p>MIL-STD-2525B, C, D and E and APP-6(B) single-point symbols, drawn from the standards.</p>
+                </div>
+                <button id="open-gallery" class="ghost gallery-button" title="Every symbol of a standard">Gallery</button>
+            </header>
+
+            <section class="card" id="builder">
+                <div class="card-head stacked">
+                    <h2>Build a symbol</h2>
+                    <div class="segmented standards" role="radiogroup" aria-label="Standard" id="standard">
+                        <button type="button" role="radio" data-standard="E" aria-checked="true">2525E</button>
+                        <button type="button" role="radio" data-standard="D" aria-checked="false">2525D</button>
+                        <button type="button" role="radio" data-standard="C" aria-checked="false">2525C</button>
+                        <button type="button" role="radio" data-standard="B" aria-checked="false">2525B</button>
+                        <button type="button" role="radio" data-standard="A" aria-checked="false">APP-6B</button>
+                    </div>
+                </div>
+
+                <div class="preview-card">
+                    <div id="preview" aria-label="Symbol preview"></div>
+                    <div class="preview-text">
+                        <strong id="preview-name"></strong>
+                        <span id="preview-standard" class="badge"></span>
+                        <p id="preview-problems" class="problems"></p>
+                    </div>
+                </div>
+
+                <label class="field">
+                    <span>Code</span>
+                    <input id="sidc" class="mono" spellcheck="false" autocomplete="off" />
+                    <small>Type or paste any 2525B, 2525C or APP-6(B) (15 letters), 2525D (20 or 30 digits) or 2525E (30 digits) code.</small>
+                </label>
+
+                <div id="numeric-fields">
+                    <div class="grid">
+                        <label class="field"><span>Standard identity</span><select id="identity"></select></label>
+                        <label class="field"><span>Context</span><select id="context"></select></label>
+                        <label class="field"><span>Symbol set</span><select id="set"></select></label>
+                        <label class="field"><span>Status</span><select id="status"></select></label>
+                        <label class="field"><span>HQ / task force / dummy</span><select id="hq"></select></label>
+                        <label class="field"><span>Echelon / mobility</span><select id="amp"></select></label>
+                    </div>
+                </div>
+
+                <div id="letter-fields" hidden>
+                    <div class="grid">
+                        <label class="field"><span>Standard identity</span><select id="c-identity"></select></label>
+                        <label class="field"><span>Status</span><select id="c-status"></select></label>
+                        <label class="field wide"><span>Scheme and dimension</span><select id="c-group"></select></label>
+                        <label class="field"><span>HQ / task force / dummy</span><select id="c-hq"></select></label>
+                        <label class="field"><span>Echelon / mobility</span><select id="c-echelon"></select></label>
+                    </div>
+                </div>
+
+                <label class="field search">
+                    <span>Entity</span>
+                    <input id="search" type="search" placeholder="Search by name or code" />
+                </label>
+                <select id="entity" class="entity" size="6" aria-label="Entity"></select>
+
+                <div id="sector-fields" class="grid">
+                    <label class="field"><span>Sector 1 modifier</span><select id="sector1"></select></label>
+                    <label class="field"><span>Sector 2 modifier</span><select id="sector2"></select></label>
+                </div>
+
+                <button id="place" class="primary wide">Place on the map</button>
+            </section>
+
+            <details class="card" id="simulation">
+                <summary><h2>Simulation</h2></summary>
+                <p class="card-note">Units moving around the training area, in a layer of their own under your symbols: not editable, not undone, not saved. Shows how each map copes with many moving symbols.</p>
+                <label class="field"><span>Units <output id="sim-count-value">5,000</output></span><input id="sim-count" type="range" min="100" max="30000" step="100" value="5000" /></label>
+                <div class="grid">
+                    <label class="field"><span>Updates a second</span>
+                        <select id="sim-rate">
+                            <option value="1" selected>1</option>
+                            <option value="2">2</option>
+                            <option value="5">5</option>
+                            <option value="10">10</option>
+                        </select>
+                    </label>
+                    <button type="button" id="sim-start" class="primary sim-start">Start</button>
+                </div>
+                <p id="sim-stats" class="sim-stats" aria-live="polite"></p>
+            </details>
+
+            <details class="card" id="custom" open>
+                <summary><h2>Custom symbols</h2></summary>
+                <p class="card-note">Your own icons, field placement, marks and colors, beside the standard's. The house icons keep their own colors among doctrinal ones. Click one to load it into the builder.</p>
+                <div id="custom-icons" class="custom-icons"></div>
+                <div class="toggles">
+                    <label class="toggle" title="registerIcons: three icons with codes the standard does not define"><input id="custom-icons-on" type="checkbox" checked /> House icons</label>
+                    <label class="toggle" title="registerLayout: land units write T, M and W left, AP, H and G right"><input id="custom-layout" type="checkbox" /> House layout</label>
+                    <label class="toggle" title="registerDecorator: a green dot at the upper right of every land unit"><input id="custom-readiness" type="checkbox" /> Readiness dot</label>
+                    <label class="toggle" title="The house icons' colors on every symbol: darker lines and a light fill per identity, lines a third heavier"><input id="custom-colors" type="checkbox" /> House colors for all</label>
+                </div>
+                <h3 class="section">Icon size for the built symbol</h3>
+                <label class="field code-size" title="registerIcons with style.iconScale: the builder's symbol at its own icon size, in place of the Display card's Icon size"><span>Size</span>
+                    <select id="code-size">
+                        <option value="">Display setting</option>
+                        <option value="1">Standard</option>
+                        <option value="1.25">1.25x</option>
+                        <option value="1.5">1.5x</option>
+                        <option value="1.75">1.75x</option>
+                        <option value="2">2x</option>
+                        <option value="fit">Largest that fits</option>
+                    </select>
+                    <small id="code-size-note"></small>
+                </label>
+                <ul id="code-sizes" class="code-sizes"></ul>
+            </details>
+        </aside>
+        <main>
+            <div id="map"></div>
+            <div class="toolbar" role="toolbar" aria-label="Map">
+                <button id="undo" title="Undo" aria-label="Undo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4" /></svg></button>
+                <button id="redo" title="Redo" aria-label="Redo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h4" /></svg></button>
+                <span class="sep"></span>
+                <button id="save" title="Save as GeoJSON"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" /></svg>Save</button>
+                <label class="file" title="Open a GeoJSON file"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V8m0 0-4 4m4-4 4 4M5 5h14" /></svg>Open<input id="open" type="file" accept=".geojson,.json,application/geo+json" /></label>
+                <span class="sep"></span>
+                <button id="clear" title="Remove every symbol from the map (undo brings them back)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>Clear</button>
+            </div>
+            <div id="selection" class="selection" hidden>
+                <div id="selection-preview" class="selection-preview"></div>
+                <div class="selection-text">
+                    <strong id="selection-name"></strong>
+                    <span id="selection-code" class="mono"></span>
+                </div>
+                <button id="forward" class="ghost" title="Bring forward (Shift: to the front)" aria-label="Bring forward"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m0 0-5 5m5-5 5 5" /></svg></button>
+                <button id="backward" class="ghost" title="Send back (Shift: to the back)" aria-label="Send back"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m0 0-5-5m5 5 5-5" /></svg></button>
+                <button id="edit" class="primary">Edit</button>
+                <button id="selection-delete" class="ghost danger" title="Delete" aria-label="Delete"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg></button>
+            </div>
+            <div id="settings-bar" class="toolbar vertical">
+                <button id="open-settings" title="Settings" aria-label="Settings"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg></button>
+            </div>
+            <div id="zoom" class="toolbar vertical">
+                <button id="zoom-in" aria-label="Zoom in"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+                <button id="zoom-out" aria-label="Zoom out"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /></svg></button>
+                <button id="tilt-up" class="for-3d" title="Tilt toward the horizon" aria-label="Tilt toward the horizon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg></button>
+                <button id="tilt-down" class="for-3d" title="Tilt toward straight down" aria-label="Tilt toward straight down"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
+                <button id="reset-north" class="for-3d" title="North up" aria-label="North up"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l5 16-5-4-5 4z" /></svg></button>
+            </div>
+            <p id="mode" role="status"></p>
+        </main>
+
+        <dialog id="gallery" class="gallery" aria-labelledby="gallery-title">
+            <form method="dialog" class="dialog">
+                <div class="gallery-head">
+                    <h2 id="gallery-title">Gallery</h2>
+                    <div class="segmented standards" role="radiogroup" aria-label="Standard" id="gallery-standard">
+                        <button type="button" role="radio" data-standard="E" aria-checked="true">2525E</button>
+                        <button type="button" role="radio" data-standard="D" aria-checked="false">2525D</button>
+                        <button type="button" role="radio" data-standard="C" aria-checked="false">2525C</button>
+                        <button type="button" role="radio" data-standard="B" aria-checked="false">2525B</button>
+                        <button type="button" role="radio" data-standard="A" aria-checked="false">APP-6B</button>
+                    </div>
+                    <select id="gallery-identity" aria-label="Standard identity">
+                        <option value="1">Unknown</option>
+                        <option value="3" selected>Friend</option>
+                        <option value="4">Neutral</option>
+                        <option value="6">Hostile</option>
+                    </select>
+                    <input id="gallery-search" type="search" placeholder="Search by name or code" />
+                    <span id="gallery-count" class="gallery-count"></span>
+                    <button value="cancel" class="ghost close" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+                </div>
+                <div id="gallery-grid" class="gallery-grid"></div>
+            </form>
+        </dialog>
+
+        <dialog id="settings-dialog" class="settings" aria-labelledby="settings-title">
+            <form method="dialog" class="dialog">
+                <div class="dialog-head">
+                    <div>
+                        <h2 id="settings-title">Settings</h2>
+                        <strong>For every symbol on the map, kept in this browser.</strong>
+                    </div>
+                    <button value="cancel" class="ghost close" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+                </div>
+                <div class="dialog-body">
+                    <details class="card pane" id="appearance" open>
+                        <summary><h2>Appearance</h2></summary>
+                        <label class="field"><span>Theme</span>
+                            <select id="theme">
+                                <option value="system">Follow the system</option>
+                                <option value="light">Light</option>
+                                <option value="dark">Dark</option>
+                            </select>
+                        </label>
+                    </details>
+                    <details class="card pane" id="map-card">
+                        <summary><h2>Map</h2></summary>
+                        <label class="field"><span>Map engine</span>
+                            <select id="engine">
+                                <option value="openlayers">OpenLayers</option>
+                                <option value="maplibre">MapLibre</option>
+                                <option value="maplibre3d">MapLibre 3D</option>
+                            </select>
+                        </label>
+                        <label class="field"><span>Symbol size <output id="size-value">40 px</output></span><input id="size" type="range" min="20" max="80" value="40" /></label>
+                        <div class="toggles">
+                            <label class="toggle" title="Amplifier text and graphics beside every symbol"><input id="show-amplifiers" type="checkbox" checked /> Amplifiers</label>
+                            <label class="toggle" title="MapLibre 3D: each symbol upright on a line to its location"><input id="leader-lines" type="checkbox" checked /> Leader lines (3D)</label>
+                        </div>
+                    </details>
+
+                    <details class="card pane" id="display">
+                        <summary><h2>Display</h2></summary>
+                        <p class="card-note">How every symbol is drawn: the display options, on the map, the builder and the gallery.</p>
+                        <h3 class="section">Drawing</h3>
+                        <div class="grid">
+                            <label class="field" title="Table XV: the fills' light, medium or dark range"><span>Symbol colors</span>
+                                <select id="color-mode">
+                                    <option value="light">Light</option>
+                                    <option value="medium">Medium</option>
+                                    <option value="dark">Dark</option>
+                                </select>
+                            </label>
+                            <label class="field" title="MIL-STD-2525E 5.3.1.2: main icons may be enlarged within the bounding octagon when one or no modifiers are shown"><span>Icon size</span>
+                                <select id="icon-scale">
+                                    <option value="1">Standard</option>
+                                    <option value="1.25">1.25x</option>
+                                    <option value="1.5">1.5x</option>
+                                    <option value="1.75">1.75x</option>
+                                    <option value="2">2x</option>
+                                    <option value="fit">Largest that fits</option>
+                                </select>
+                            </label>
+                            <label class="field" title="MIL-STD-2525E 5.3.7.1: the staff extends one octagon height below the frame; shorter is off-standard"><span>HQ staff</span>
+                                <select id="hq-staff">
+                                    <option value="1">Standard</option>
+                                    <option value="0.75">3/4</option>
+                                    <option value="0.5">1/2</option>
+                                </select>
+                            </label>
+                        </div>
+                        <h3 class="section">Show</h3>
+                        <div class="toggles">
+                            <label class="toggle"><input id="show-frame" type="checkbox" checked /> Frame</label>
+                            <label class="toggle"><input id="show-fill" type="checkbox" checked /> Fill</label>
+                            <label class="toggle"><input id="show-icon" type="checkbox" checked /> Icon</label>
+                            <label class="toggle"><input id="unfilled" type="checkbox" /> Unfilled</label>
+                            <label class="toggle"><input id="bars" type="checkbox" /> Condition bars</label>
+                        </div>
+                    </details>
+
+                    <details class="card pane" id="editing">
+                        <summary><h2>Editing</h2></summary>
+                        <p class="card-note">The handles on a selected symbol: which show, for every symbol or some, and how they look.</p>
+                        <h3 class="section">Handles</h3>
+                        <div class="toggles">
+                            <label class="toggle" title="The editor's allow option: no direction handle on any symbol"><input id="handle-rotate" type="checkbox" checked /> Direction</label>
+                            <label class="toggle" title="The editor's allow option: no size handle on any symbol"><input id="handle-resize" type="checkbox" checked /> Size</label>
+                            <label class="toggle" title="The editor's allowFor rule: direction and size handles on land units (symbol set 10) only"><input id="handle-land-only" type="checkbox" /> Land units only</label>
+                        </div>
+                        <h3 class="section">Look</h3>
+                        <label class="field" title="The editor's chrome option: each kind of handle's shape, size and center cross"><span>Shapes</span>
+                            <select id="handle-style">
+                                <option value="default">Dots</option>
+                                <option value="scope">Scope center, arrow, square</option>
+                            </select>
+                        </label>
+                        <div class="swatches">
+                            <label class="swatch" title="Every handle's fill (handleColor)"><input id="handle-color" type="color" value="#ff8c00" /><span>Handles</span></label>
+                            <label class="swatch" title="The ring round each handle (handleOutlineColor)"><input id="handle-outline" type="color" value="#ffffff" /><span>Outline</span></label>
+                            <label class="swatch" title="The direction handle (rotateHandleColor)"><input id="handle-rotate-color" type="color" value="#ff8c00" /><span>Direction</span></label>
+                            <label class="swatch" title="The size handle (resizeHandleColor)"><input id="handle-resize-color" type="color" value="#ff8c00" /><span>Size</span></label>
+                            <label class="swatch" title="The scope center's ring and cross (handles.anchor)"><input id="handle-center-color" type="color" value="#ff8c00" /><span>Center</span></label>
+                        </div>
+                        <button type="button" id="handle-reset" class="link">Reset handles</button>
+                    </details>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="edit-dialog" aria-labelledby="selected-name">
+            <form method="dialog" class="dialog">
+                <div class="dialog-head">
+                    <div id="selected-preview" class="selection-preview"></div>
+                    <div>
+                        <h2>Edit symbol</h2>
+                        <strong id="selected-name"></strong>
+                    </div>
+                    <button value="cancel" class="ghost close" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+                </div>
+                <div class="dialog-body">
+                    <label class="field"><span>Code</span><input id="selected-sidc" class="mono" spellcheck="false" autocomplete="off" /></label>
+                    <div class="grid">
+                        <label class="field"><span>Size</span>
+                            <select id="selected-size">
+                                <option value="small">Small</option>
+                                <option value="medium">Medium</option>
+                                <option value="large">Large</option>
+                            </select>
+                        </label>
+                        <label class="field"><span>Direction of movement (°)</span><input id="selected-direction" type="number" min="0" max="359" /></label>
+                    </div>
+                    <div id="leader-row" class="grid paired" title="AJ, speed leader (2525E 5.3.7.13.3): a line from the center toward where the track is heading, its length showing its speed">
+                        <label class="field"><span>Speed leader direction (°)</span><input id="selected-leader-direction" type="number" min="0" max="359" placeholder="Direction of movement" /></label>
+                        <label class="field"><span>Speed leader length (px)</span><input id="selected-leader-length" type="number" min="0" max="400" placeholder="None" /></label>
+                    </div>
+                    <div id="paired-row" class="grid paired" title="AK, pairing line (2525E 5.3.7.13.4): a line from this symbol to another, kept on it as either moves">
+                        <label class="field wide"><span>Paired with (AK)</span><select id="selected-paired"></select></label>
+                        <label class="toggle"><input id="selected-paired-dotted" type="checkbox" /> Dotted line</label>
+                        <button type="button" id="pick-paired" class="ghost pick" title="Hide this dialog and click the symbol to pair with; Esc cancels">Pick on map</button>
+                    </div>
+                    <h3>Amplifiers</h3>
+                    <div id="amplifier-fields" class="fields two"></div>
+                    <ul id="symbol-problems" class="symbol-problems" hidden></ul>
+                </div>
+                <div class="dialog-foot">
+                    <button type="button" id="delete" class="ghost danger">Delete symbol</button>
+                    <span class="spacer"></span>
+                    <button value="cancel">Cancel</button>
+                    <button type="button" id="apply" class="primary">Apply</button>
+                </div>
+            </form>
+        </dialog>
+        <script type="module" src="/src/demo/main.ts"></script>
+    </body>
+</html>

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Symbol picker</title>
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <style>
+            html, body { height: 100%; margin: 0; }
+            body { display: grid; grid-template-rows: 1fr auto; padding: 12px; box-sizing: border-box; gap: 8px; font: 13px system-ui, sans-serif; }
+            @media (prefers-color-scheme: dark) { body { background: #1c1d21; color: #ececec; } }
+            #picker { min-height: 0; }
+        </style>
+    </head>
+    <body>
+        <div id="picker"></div>
+        <output id="picked">Pick a symbol.</output>
+        <script type="module" src="/src/demo/examples/picker.ts"></script>
+    </body>
+</html>

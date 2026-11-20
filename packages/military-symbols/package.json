@@ -1,0 +1,168 @@
+{
+  "name": "@zaes/military-symbols",
+  "version": "0.6.0",
+  "author": "ZAES",
+  "contributors": [
+    "Edwin Sanchez <edwin.sanchez@zaes.com>"
+  ],
+  "description": "MIL-STD-2525C, 2525D and 2525E (and APP-6) single-point military symbols: units, equipment, installations, activities, point control measures and more, drawn from the standards.",
+  "keywords": [
+    "mil-std-2525",
+    "mil-std-2525e",
+    "mil-std-2525d",
+    "mil-std-2525c",
+    "mil-std-2525b",
+    "app-6",
+    "app-6b",
+    "sidc",
+    "military-symbols",
+    "military-symbology",
+    "symbology",
+    "unit-symbols",
+    "tactical-symbols",
+    "svg",
+    "openlayers",
+    "maplibre",
+    "geojson"
+  ],
+  "license": "MIT AND Apache-2.0",
+  "main": "dist/cjs/index.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/types/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js"
+    },
+    "./map": {
+      "types": "./dist/types/map/index.d.ts",
+      "import": "./dist/esm/map/index.js",
+      "require": "./dist/cjs/map/index.js"
+    },
+    "./openlayers": {
+      "types": "./dist/types/openlayers/index.d.ts",
+      "import": "./dist/esm/openlayers/index.js",
+      "require": "./dist/cjs/openlayers/index.js"
+    },
+    "./maplibre": {
+      "types": "./dist/types/maplibre/index.d.ts",
+      "import": "./dist/esm/maplibre/index.js",
+      "require": "./dist/cjs/maplibre/index.js"
+    },
+    "./editor": {
+      "types": "./dist/types/editor/index.d.ts",
+      "import": "./dist/esm/editor/index.js",
+      "require": "./dist/cjs/editor/index.js"
+    },
+    "./2525d": {
+      "types": "./dist/types/2525d/index.d.ts",
+      "import": "./dist/esm/2525d/index.js",
+      "require": "./dist/cjs/2525d/index.js"
+    },
+    "./2525c": {
+      "types": "./dist/types/2525c/index.d.ts",
+      "import": "./dist/esm/2525c/index.js",
+      "require": "./dist/cjs/2525c/index.js"
+    },
+    "./leaflet": {
+      "types": "./dist/types/leaflet/index.d.ts",
+      "import": "./dist/esm/leaflet/index.js",
+      "require": "./dist/cjs/leaflet/index.js"
+    },
+    "./arcgis": {
+      "types": "./dist/types/arcgis/index.d.ts",
+      "import": "./dist/esm/arcgis/index.js",
+      "require": "./dist/cjs/arcgis/index.js"
+    },
+    "./picker": {
+      "types": "./dist/types/picker/index.d.ts",
+      "import": "./dist/esm/picker/index.js",
+      "require": "./dist/cjs/picker/index.js"
+    },
+    "./app6b": {
+      "types": "./dist/types/app6b/index.d.ts",
+      "import": "./dist/esm/app6b/index.js",
+      "require": "./dist/cjs/app6b/index.js"
+    },
+    "./2525b": {
+      "types": "./dist/types/2525b/index.d.ts",
+      "import": "./dist/esm/2525b/index.js",
+      "require": "./dist/cjs/2525b/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@zaes/sidc": "0.2.0",
+    "@zaes/symbology-editor": "0.5.0",
+    "@zaes/symbology-engine": "0.5.0"
+  },
+  "peerDependencies": {
+    "@types/leaflet": ">=1.9",
+    "maplibre-gl": ">=4",
+    "ol": ">=9"
+  },
+  "peerDependenciesMeta": {
+    "@types/leaflet": {
+      "optional": true
+    },
+    "maplibre-gl": {
+      "optional": true
+    },
+    "ol": {
+      "optional": true
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "map": [
+        "dist/types/map/index.d.ts"
+      ],
+      "openlayers": [
+        "dist/types/openlayers/index.d.ts"
+      ],
+      "maplibre": [
+        "dist/types/maplibre/index.d.ts"
+      ],
+      "editor": [
+        "dist/types/editor/index.d.ts"
+      ],
+      "2525d": [
+        "dist/types/2525d/index.d.ts"
+      ],
+      "2525c": [
+        "dist/types/2525c/index.d.ts"
+      ],
+      "2525b": [
+        "dist/types/2525b/index.d.ts"
+      ],
+      "leaflet": [
+        "dist/types/leaflet/index.d.ts"
+      ],
+      "arcgis": [
+        "dist/types/arcgis/index.d.ts"
+      ],
+      "picker": [
+        "dist/types/picker/index.d.ts"
+      ],
+      "app6b": [
+        "dist/types/app6b/index.d.ts"
+      ]
+    }
+  }
+}
