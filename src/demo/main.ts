@@ -19,14 +19,15 @@ import {
 } from '@zaes/sidc';
 import {getEntity, listEntities, listSectorModifiers} from '@zaes/sidc/catalog';
 import {C_TO_D, convert2525C} from '@zaes/sidc/2525c';
-import {amplifierFields, onExtensionsChange, registeredEntities, renderSymbol, validateAmplifier, type AmplifierField, type Amplifiers, type ColorMode, type LetterStandard} from '@zaes/military-symbols';
+import {amplifierFields, onExtensionsChange, registeredEntities, renderSymbol, renderSymbolGroup, svgElement, validateAmplifier, type AmplifierField, type Amplifiers, type ColorMode, type LetterStandard} from '@zaes/military-symbols';
 import {ICONS_2525B, POINTS_2525B} from '@zaes/military-symbols/2525b';
 import {APP6B_NAMES, useAPP6B} from '@zaes/military-symbols/app6b';
-import {sampleFeatures} from './samples';
+import {sampleFeatures, supportAreaFeatures} from './samples';
 import {POINTS_2525C} from '@zaes/military-symbols/2525c';
-import {MilitaryCollection, configureMilitarySymbols, getMilitaryConfig, isMilitarySidc, militaryDisplayName, type MilitaryProperties, type PointSize} from '@zaes/military-symbols/map';
+import {MilitaryCollection, UNITS_AT_LOCATION, configureMilitarySymbols, getMilitaryConfig, isMilitarySidc, militaryDisplayName, type MilitaryProperties, type PointSize} from '@zaes/military-symbols/map';
 import {MilitarySymbolsHistory, MilitarySymbolsInteraction, attachMilitaryEditor, type MilitaryEditorOptions} from '@zaes/military-symbols/editor';
-import {createEngine, type EngineHandle, type EngineName, type ViewState} from './engines';
+import {OWN_ENGINES, createEngine, type EngineHandle, type EngineName, type ViewState} from './engines';
+import {demoEngines} from '@demo/extras';
 import {HOUSE_COLORS, HOUSE_ICONS, iconSizeOf, iconSizes, restoreIconSizes, setCustom, setIconSize, type IconSize} from './custom';
 import {customSampleFeatures} from './customSamples';
 import {startSimulation, type Simulation} from './simulation';
@@ -207,6 +208,18 @@ function showBuilt(): void {
     // The house icons follow the builder's identity.
     showCustomIcons();
     showCodeSize();
+    showGroup(sidc);
+}
+
+/** The Examples tab's units at one location: the builder's symbol over two others of its identity. */
+function showGroup(sidc: string): void {
+    const identity = isLetter(standard) ? '3' : (fields.standardIdentity ?? '3');
+    const others = ['121100', '120500'].map((entity) => formatNumericSidc({version: '15', standardIdentity: identity, symbolSet: '10', entityCode: entity, amplifyingDescriptor: '15'}));
+    const display = {...getMilitaryConfig().display, size: 34, letterStandard: letterStandardOf(standard)};
+    const group = renderSymbolGroup([sidc, ...others], display);
+    const preview = $('group-preview');
+    // As an element, the way a page places a picture it builds (svgElement).
+    preview.replaceChildren(...(group.width ? [svgElement(group.svg)] : []));
 }
 
 function readBuilder(): void {
@@ -293,13 +306,17 @@ function thumbnail(name: string): string {
 /** The selection bar over the map: what is selected, with Edit and Delete. */
 function showSelection(): void {
     const id = editor?.selectedId ?? null;
-    const feature = id ? collection.get(id) : undefined;
+    const selected = id ? collection.get(id) : undefined;
+    // A bracket of units at one location is moved, not edited: no bar (each unit in it has its own).
+    const feature = selected?.properties.military.name === UNITS_AT_LOCATION ? undefined : selected;
     $('selection').hidden = !feature;
     if (!feature) {
         const dialog = $<HTMLDialogElement>('edit-dialog');
-        if (dialog.open) dialog.close();
+        if (dialog.open && !picking) dialog.close();
         return;
     }
+    // The edit panel follows the selection to another symbol (not while a pairing line is being picked).
+    if ($<HTMLDialogElement>('edit-dialog').open && !picking && id !== editingId) openEditor();
     const name = feature.properties.military.name;
     $('selection-preview').innerHTML = thumbnail(name);
     $('selection-name').textContent = militaryDisplayName(name);
@@ -310,7 +327,7 @@ function showSelection(): void {
 function openEditor(): void {
     const id = editor?.selectedId ?? null;
     const feature = id ? collection.get(id) : undefined;
-    if (!feature) return;
+    if (!feature || feature.properties.military.name === UNITS_AT_LOCATION) return;
     const props = feature.properties.military;
     $('selected-preview').innerHTML = thumbnail(props.name);
     $('selected-name').textContent = militaryDisplayName(props.name);
@@ -320,9 +337,14 @@ function openEditor(): void {
     $<HTMLInputElement>('selected-direction').value = props.direction === undefined ? '' : String(Math.round(props.direction));
     fillLeader(props);
     fillPaired(feature.id === undefined ? '' : String(feature.id), props);
+    editingId = id;
     const dialog = $<HTMLDialogElement>('edit-dialog');
-    if (!dialog.open) dialog.showModal();
+    // Beside the map, not over it: the map stays live while the symbol is edited.
+    if (!dialog.open) dialog.show();
 }
+
+/** The symbol the edit panel shows. */
+let editingId: string | null = null;
 
 /**
  * The pairing line (AK) row: every other symbol on the map, by name and designation, linked by id so the
@@ -340,7 +362,7 @@ function fillPaired(id: string, props: MilitaryProperties): void {
         const t = typeof p.amplifiers?.T === 'string' ? `${p.amplifiers.T} · ` : '';
         return `${t}${militaryDisplayName(p.name).split(' › ').slice(-1)[0]}`;
     };
-    const others = collection.list().filter((f) => String(f.id) !== id);
+    const others = collection.list().filter((f) => String(f.id) !== id && f.properties.military.name !== UNITS_AT_LOCATION);
     $<HTMLSelectElement>('selected-paired').innerHTML =
         option('', 'None') +
         (ak && !ak.target ? option('fixed', `A fixed position (${ak.to[1].toFixed(3)}, ${ak.to[0].toFixed(3)})`, true) : '') +
@@ -399,7 +421,7 @@ function endPick(picked?: string): void {
     editor?.select(source);
     showSelection();
     const dialog = $<HTMLDialogElement>('edit-dialog');
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) dialog.show();
 }
 
 /** The pairing line the row describes: linked to a symbol, kept as a fixed position, or none. */
@@ -589,14 +611,49 @@ function openGallery(): void {
 
 // ── the map ─────────────────────────────────────────────────────────────────────────────────────
 
-function startEngine(name: EngineName, state: ViewState): void {
+/** Counts engine picks: an extra engine loads on demand, and only the latest pick may take the map. */
+let engineRequest = 0;
+/** The view the latest engine was asked to open at, for a pick made while it still loads. */
+let lastView: ViewState = {center: [-116.6, 35.28], zoom: 10};
+
+async function startEngine(name: EngineName, state: ViewState): Promise<void> {
+    const request = ++engineRequest;
+    lastView = state;
     simLayer?.dispose();
     simLayer = undefined;
     detach?.();
+    detach = undefined;
     engine?.dispose();
-    const target = $('map');
-    target.innerHTML = '';
-    engine = createEngine(name, target, collection, state, $<HTMLInputElement>('leader-lines').checked);
+    engine = undefined;
+    // Each engine in a box of its own: one still loading when a later pick arrives builds there, out
+    // of the way of the engine that replaced it, and goes with its box.
+    const map = $('map');
+    map.innerHTML = '';
+    const target = document.createElement('div');
+    target.style.cssText = 'position: absolute; inset: 0';
+    map.append(target);
+    const leaders = $<HTMLInputElement>('leader-lines').checked;
+    let next: EngineHandle;
+    try {
+        next = await createEngine(name, target, collection, state, leaders, demoEngines);
+    } catch (e) {
+        if (request === engineRequest) {
+            $('mode').textContent = `Could not start the map engine: ${(e as Error).message}`;
+            $<HTMLButtonElement>('sim-start').disabled = true;
+        }
+        target.remove();
+        return;
+    }
+    // A later pick arrived while this engine loaded: it is not wanted.
+    if (request !== engineRequest) {
+        next.dispose();
+        target.remove();
+        return;
+    }
+    engine = next;
+    // Leader lines switched while the engine loaded.
+    const leadersNow = $<HTMLInputElement>('leader-lines').checked;
+    if (leadersNow !== leaders) engine.setLeaderLines?.(leadersNow);
     $('zoom').classList.toggle('is-3d', !!engine.tilt);
     if (!editor) {
         editor = new MilitarySymbolsInteraction(collection, engine.view, handleOptions());
@@ -610,8 +667,12 @@ function startEngine(name: EngineName, state: ViewState): void {
         });
     } else editor.setView(engine.view);
     detach = attachMilitaryEditor(engine.host, editor);
-    // A running simulation moves to the new map.
-    if (simulation) simLayer = engine.addCollection(simulation.collection);
+    // A running simulation moves to the new map, or stops where the engine cannot draw it.
+    if (simulation && engine.addCollection) simLayer = engine.addCollection(simulation.collection);
+    else if (simulation) toggleSimulation();
+    $<HTMLButtonElement>('sim-start').disabled = !engine.addCollection;
+    if (!engine.addCollection) $('sim-stats').textContent = 'Not on this map engine: it draws thousands of moving units too slowly.';
+    else if (!simulation) $('sim-stats').textContent = '';
 }
 
 // ── the simulation ──────────────────────────────────────────────────────────────────────────────
@@ -635,7 +696,7 @@ function toggleSimulation(): void {
     simulation = startSimulation(count, hz, (s) => {
         $('sim-stats').textContent = `${s.units.toLocaleString()} units · ${s.fps} fps · update ${s.updateMs} ms`;
     });
-    simLayer = engine?.addCollection(simulation.collection);
+    simLayer = engine?.addCollection?.(simulation.collection);
     button.textContent = 'Stop';
     $('sim-stats').textContent = `${count.toLocaleString()} units · starting…`;
 }
@@ -644,6 +705,8 @@ function applyDisplay(): void {
     configureMilitarySymbols({
         symbolPx: Number($<HTMLInputElement>('size').value),
         amplifiers: $<HTMLInputElement>('show-amplifiers').checked,
+        fullSizeScale: Number($<HTMLSelectElement>('full-size-scale').value),
+        stackUnits: $<HTMLInputElement>('stack-units').checked,
         display: {
             colorMode: $<HTMLSelectElement>('color-mode').value as ColorMode,
             frame: $<HTMLInputElement>('show-frame').checked,
@@ -653,13 +716,40 @@ function applyDisplay(): void {
             condition: $<HTMLInputElement>('bars').checked ? 'bar' : 'slash',
             ...iconScaleOption($<HTMLSelectElement>('icon-scale').value),
             ...($<HTMLSelectElement>('hq-staff').value !== '1' ? {hqStaffLength: Number($<HTMLSelectElement>('hq-staff').value)} : {}),
+            ...($<HTMLSelectElement>('text-scale').value !== '1' ? {textScale: Number($<HTMLSelectElement>('text-scale').value)} : {}),
+            ...textOptions(),
             letterStandard: letterStandardOf(standard),
             ...($<HTMLInputElement>('custom-colors').checked ? HOUSE_COLORS : {}),
         },
     });
     engine?.refresh();
     simLayer?.refresh();
+    // The handles too: a selected unit's bullseye moves when units stop or start stacking.
+    editor?.setOptions({});
     showBuilt();
+}
+
+/** A color choice's value: its color when set to Custom, none for the standard. */
+function chosenColor(id: string): string | undefined {
+    const custom = $<HTMLSelectElement>(`${id}-mode`).value === 'custom';
+    // The picker shows only for a color of one's own: Standard has none to pick.
+    $<HTMLInputElement>(id).hidden = !custom;
+    return custom ? $<HTMLInputElement>(id).value : undefined;
+}
+
+/** The amplifier text's colors and box, as display options: only what is set apart from the standard. */
+function textOptions(): {textColor?: string; textHaloColor?: string; textBackdrop?: {color?: string; opacity: number; borderColor?: string}} {
+    const color = chosenColor('text-color');
+    const halo = chosenColor('halo-color');
+    const box = chosenColor('box-color');
+    const border = chosenColor('box-border');
+    const opacity = Number($<HTMLInputElement>('box-opacity').value) / 100;
+    $('box-opacity-value').textContent = `${Math.round(opacity * 100)}%`;
+    return {
+        ...(color ? {textColor: color} : {}),
+        ...(halo ? {textHaloColor: halo} : {}),
+        ...($<HTMLInputElement>('text-backdrop').checked ? {textBackdrop: {opacity, ...(box ? {color: box} : {}), ...(border ? {borderColor: border} : {})}} : {}),
+    };
 }
 
 /** The Icon size select's value as a display option: none for the standard size. */
@@ -787,10 +877,86 @@ function applyTheme(): void {
     else delete document.documentElement.dataset.theme;
 }
 
+// ── the panel's tabs, the engine switch, Settings resets, the welcome note ─────────────────────
+
+const TAB_KEY = 'military-symbols-sample:tab';
+const WELCOME_KEY = 'military-symbols-sample:welcome-seen';
+
+/** Shows one of the panel's tabs (Build, Examples, Performance), remembered for the next visit. */
+function showTab(pane: string): void {
+    for (const tab of document.querySelectorAll<HTMLButtonElement>('.tabs [role=tab]')) {
+        const on = tab.dataset.pane === pane;
+        tab.setAttribute('aria-selected', String(on));
+        $(tab.dataset.pane!).hidden = !on;
+    }
+    try {
+        localStorage.setItem(TAB_KEY, pane);
+    } catch {
+        // No storage: the page starts on Build next time.
+    }
+}
+
+function restoreTab(): void {
+    let pane: string | null = null;
+    try {
+        pane = localStorage.getItem(TAB_KEY);
+    } catch {
+        // No storage.
+    }
+    if (pane && document.querySelector(`.tabs [data-pane="${pane}"]`)) showTab(pane);
+}
+
+/** Short names for the engine switch over the map. */
+const ENGINE_LABELS: Record<string, string> = {openlayers: 'OpenLayers', maplibre: 'MapLibre', maplibre3d: '3D'};
+
+/** One button per engine the page offers (the hidden select keeps the choice, and the Settings keep it). */
+function buildEngineSwitch(): void {
+    $('engine-switch').innerHTML = [...$<HTMLSelectElement>('engine').options]
+        .map((o) => `<button type="button" role="radio" data-engine="${o.value}" title="${escapeHtml(o.text)}">${escapeHtml(ENGINE_LABELS[o.value] ?? o.text)}</button>`)
+        .join('');
+}
+
+function showEngineSwitch(): void {
+    const value = $<HTMLSelectElement>('engine').value;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#engine-switch button')) b.setAttribute('aria-checked', String(b.dataset.engine === value));
+}
+
+/** A Settings section back to the page's own values, applied and remembered as if each were changed. */
+function resetSection(section: string): void {
+    for (const el of $(section).querySelectorAll<HTMLInputElement | HTMLSelectElement>('input[id], select[id]')) {
+        const value = DEFAULTS.get(el.id);
+        if (value === undefined) continue;
+        if (el instanceof HTMLInputElement && el.type === 'checkbox') el.checked = value as boolean;
+        else el.value = value as string;
+        el.dispatchEvent(new Event('input', {bubbles: true}));
+        el.dispatchEvent(new Event('change', {bubbles: true}));
+    }
+}
+
+/** The first visit's note over the map: what to do first. */
+function showWelcome(): void {
+    let seen = false;
+    try {
+        seen = localStorage.getItem(WELCOME_KEY) === '1';
+    } catch {
+        // No storage: shown each visit until dismissed.
+    }
+    $('welcome').hidden = seen;
+}
+
+function dismissWelcome(): void {
+    $('welcome').hidden = true;
+    try {
+        localStorage.setItem(WELCOME_KEY, '1');
+    } catch {
+        // No storage.
+    }
+}
+
 // ── remembered settings ─────────────────────────────────────────────────────────────────────────
 
 /** The Display card's controls, remembered in this browser between visits. */
-const DISPLAY_CONTROLS = ['theme', 'engine', 'color-mode', 'hq-staff', 'size', 'show-frame', 'show-fill', 'show-icon', 'show-amplifiers', 'unfilled', 'bars', 'icon-scale', 'leader-lines', 'handle-style', 'handle-rotate', 'handle-resize', 'handle-land-only', ...Object.keys(HANDLE_COLORS), 'custom-icons-on', 'custom-layout', 'custom-readiness', 'custom-colors'];
+const DISPLAY_CONTROLS = ['theme', 'engine', 'color-mode', 'hq-staff', 'full-size-scale', 'text-scale', 'text-backdrop', 'text-color-mode', 'text-color', 'halo-color-mode', 'halo-color', 'box-color-mode', 'box-color', 'box-border-mode', 'box-border', 'box-opacity', 'stack-units', 'size', 'show-frame', 'show-fill', 'show-icon', 'show-amplifiers', 'unfilled', 'bars', 'icon-scale', 'leader-lines', 'handle-style', 'handle-rotate', 'handle-resize', 'handle-land-only', ...Object.keys(HANDLE_COLORS), 'custom-icons-on', 'custom-layout', 'custom-readiness', 'custom-colors'];
 const DISPLAY_KEY = 'military-symbols-sample:display';
 
 function saveDisplay(): void {
@@ -825,6 +991,8 @@ function restoreDisplay(): void {
 /** A few symbols around the National Training Center, to start with something on the map, and the house symbols. */
 function addSamples(): void {
     for (const f of sampleFeatures()) collection.add(f);
+    // Four companies at one location, in one bracket: each still selected, edited and moved on its own.
+    collection.groupAtLocation(supportAreaFeatures().map((f) => collection.add(f)), {id: 'sample-bsa'});
     // The house symbols too, while their icons are registered (a code the standard lacks draws nothing otherwise).
     if ($<HTMLInputElement>('custom-icons-on').checked) for (const f of customSampleFeatures()) collection.add(f);
 }
@@ -853,7 +1021,20 @@ async function openGeoJSON(file: File): Promise<void> {
 // ── wiring ──────────────────────────────────────────────────────────────────────────────────────
 
 useAPP6B();
+// An extra engine joins the engine choice (on a developer's machine only; see extraTypes.ts).
+for (const e of demoEngines) $('engine').insertAdjacentHTML('beforeend', option(e.id, e.label));
+buildEngineSwitch();
+// Each Settings section's Reset goes back to these: the page's own values, read before the saved ones.
+const DEFAULTS = new Map(DISPLAY_CONTROLS.map((id) => {
+    const el = $<HTMLInputElement | HTMLSelectElement>(id);
+    return [id, el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : el.value] as const;
+}));
 restoreDisplay();
+showEngineSwitch();
+restoreTab();
+showWelcome();
+// An engine saved while an extra was loaded may not be offered now.
+if (![...OWN_ENGINES, ...demoEngines.map((e) => e.id)].includes($<HTMLSelectElement>('engine').value)) $<HTMLSelectElement>('engine').value = 'openlayers';
 applyTheme();
 applyCustom();
 restoreIconSizes();
@@ -868,7 +1049,7 @@ populateBuilder();
 addSamples();
 // The samples are where undo starts.
 history.reset();
-startEngine($<HTMLSelectElement>('engine').value as EngineName, {center: [-116.6, 35.28], zoom: 10.6});
+void startEngine($<HTMLSelectElement>('engine').value as EngineName, {center: [-116.6, 35.28], zoom: 10.6});
 for (const id of DISPLAY_CONTROLS) $(id).addEventListener('change', saveDisplay);
 $('size').addEventListener('input', saveDisplay);
 
@@ -901,7 +1082,10 @@ $('place').addEventListener('click', () => editor?.startDrawing(builtSidc(), isL
 $('apply').addEventListener('click', applySelection);
 $('pick-paired').addEventListener('click', startPick);
 document.addEventListener('keydown', (e) => {
-    if (picking && e.key === 'Escape') endPick();
+    if (e.key !== 'Escape') return;
+    if (picking) endPick();
+    // The edit panel is not modal, so Esc is not its own: it closes it unless focus is in another dialog.
+    else if ($<HTMLDialogElement>('edit-dialog').open && !(document.activeElement as HTMLElement | null)?.closest('dialog:not(#edit-dialog)')) $<HTMLDialogElement>('edit-dialog').close();
 });
 $('edit').addEventListener('click', openEditor);
 // The stacking order: one place forward or back; with Shift, to the front or the back.
@@ -914,6 +1098,21 @@ for (const [id, one, all] of [['forward', 'forward', 'front'], ['backward', 'bac
     });
 }
 $('open-gallery').addEventListener('click', openGallery);
+for (const tab of document.querySelectorAll<HTMLButtonElement>('.tabs [role=tab]')) tab.addEventListener('click', () => showTab(tab.dataset.pane!));
+$('engine-switch').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-engine]');
+    const select = $<HTMLSelectElement>('engine');
+    if (!b || select.value === b.dataset.engine) return;
+    select.value = b.dataset.engine!;
+    select.dispatchEvent(new Event('change'));
+});
+$('engine').addEventListener('change', showEngineSwitch);
+for (const b of document.querySelectorAll<HTMLButtonElement>('button[data-reset]')) b.addEventListener('click', () => resetSection(b.dataset.reset!));
+$('welcome-close').addEventListener('click', dismissWelcome);
+// Placing a symbol dismisses the note: its first step is done.
+$('place').addEventListener('click', dismissWelcome);
+// What the map is waiting for (place, pick) also shows under the Place button, where the eye is.
+new MutationObserver(() => ($('place-hint').textContent = $('mode').textContent)).observe($('mode'), {childList: true, characterData: true, subtree: true});
 $('theme').addEventListener('change', applyTheme);
 $('open-settings').addEventListener('click', () => $<HTMLDialogElement>('settings-dialog').showModal());
 // A click on the backdrop closes Settings, as Esc does.
@@ -940,7 +1139,7 @@ $('gallery-grid').addEventListener('click', (e) => {
     $<HTMLDialogElement>('gallery').close();
 });
 // The dialogs move by their header, and keep where they were put.
-for (const id of ['edit-dialog', 'settings-dialog']) {
+for (const id of ['settings-dialog']) {
     const dialog = $<HTMLDialogElement>(id);
     const head = dialog.querySelector<HTMLElement>('.dialog-head')!;
     let start: {x: number; y: number; dx: number; dy: number} | undefined;
@@ -993,7 +1192,7 @@ $('delete').addEventListener('click', () => {
 });
 $('undo').addEventListener('click', () => history.undo());
 $('redo').addEventListener('click', () => history.redo());
-$('engine').addEventListener('change', () => startEngine($<HTMLSelectElement>('engine').value as EngineName, engine?.viewState() ?? {center: [-116.6, 35.28], zoom: 10}));
+$('engine').addEventListener('change', () => void startEngine($<HTMLSelectElement>('engine').value as EngineName, engine?.viewState() ?? lastView));
 $('zoom-in').addEventListener('click', () => engine?.zoomIn());
 $('zoom-out').addEventListener('click', () => engine?.zoomOut());
 // MapLibre 3D: tilt in steps, north up, and symbols on leader lines (lollipops) or laid on the ground.
@@ -1001,7 +1200,7 @@ $('tilt-up').addEventListener('click', () => engine?.tilt?.(15));
 $('tilt-down').addEventListener('click', () => engine?.tilt?.(-15));
 $('reset-north').addEventListener('click', () => engine?.resetNorth?.());
 $('leader-lines').addEventListener('change', () => engine?.setLeaderLines?.($<HTMLInputElement>('leader-lines').checked));
-for (const id of ['size', 'show-amplifiers', 'color-mode', 'hq-staff', 'show-frame', 'show-fill', 'show-icon', 'unfilled', 'bars', 'icon-scale']) $(id).addEventListener('input', applyDisplay);
+for (const id of ['size', 'show-amplifiers', 'color-mode', 'hq-staff', 'full-size-scale', 'text-scale', 'text-backdrop', 'text-color-mode', 'text-color', 'halo-color-mode', 'halo-color', 'box-color-mode', 'box-color', 'box-border-mode', 'box-border', 'box-opacity', 'stack-units', 'show-frame', 'show-fill', 'show-icon', 'unfilled', 'bars', 'icon-scale']) $(id).addEventListener('input', applyDisplay);
 $('size').addEventListener('input', () => ($('size-value').textContent = `${$<HTMLInputElement>('size').value} px`));
 for (const id of ['custom-icons-on', 'custom-layout', 'custom-readiness']) $(id).addEventListener('change', applyCustom);
 $('code-size').addEventListener('change', applyCodeSize);
@@ -1052,4 +1251,6 @@ $<HTMLInputElement>('open').addEventListener('change', (e) => {
 // For scripted checks of the page (a drive or the console): the store and the editor.
 (window as unknown as {demo: unknown}).demo = {collection, get editor() {
     return editor;
+}, get engine() {
+    return engine;
 }};

@@ -16,20 +16,24 @@
  * @module @zaes/military-symbols/leaflet
  */
 import type * as Leaflet from 'leaflet';
-import {militaryGroundLines, militaryImage, type MilitaryProperties} from '../map/index.js';
+import {militaryGroundLines, militaryImage, militaryPictures, type MilitaryProperties} from '../map/index.js';
 
 type LeafletNamespace = Pick<typeof Leaflet, 'Icon' | 'Marker' | 'Polyline' | 'LayerGroup'>;
 
 export interface MilitaryLeaflet {
-    /** A Leaflet icon for a symbol, or undefined for a code this library does not draw. */
-    icon(symbol: MilitaryProperties | string): Leaflet.Icon | undefined;
+    /**
+     * A Leaflet icon for a symbol, or undefined for a code this library does not draw. A bracket of units at one
+     * location (`UNITS_AT_LOCATION`) takes its units' properties, top to bottom.
+     */
+    icon(symbol: MilitaryProperties | string, units?: readonly MilitaryProperties[]): Leaflet.Icon | undefined;
     /** A marker at `latlng` showing the symbol (undefined for a code this library does not draw). */
     marker(latlng: Leaflet.LatLngExpression, symbol: MilitaryProperties | string, options?: Leaflet.MarkerOptions): Leaflet.Marker | undefined;
     /** The amplifiers measured on the ground (AH, AI, AK) of a symbol at `latlng`, as Leaflet lines. */
     groundLines(latlng: Leaflet.LatLngExpression, symbol: MilitaryProperties): Leaflet.Polyline[];
     /**
      * A layer of saved symbols: each Point feature with `properties.military` as a marker over its ground
-     * amplifiers. Features that are not drawable military symbols are skipped.
+     * amplifiers, units at one location in their bracket. Features that are not drawable military symbols are
+     * skipped.
      */
     layer(data: GeoJSON.FeatureCollection | readonly GeoJSON.Feature[], options?: {readonly marker?: Leaflet.MarkerOptions}): Leaflet.LayerGroup;
 }
@@ -44,8 +48,8 @@ function lonLatOf(latlng: Leaflet.LatLngExpression): [number, number] {
 
 /** The helpers, bound to the Leaflet namespace a host uses (`L`, or `import * as L from 'leaflet'`). */
 export function leafletMilitarySymbols(L: LeafletNamespace): MilitaryLeaflet {
-    const icon = (symbol: MilitaryProperties | string) => {
-        const image = militaryImage(asProps(symbol));
+    const icon = (symbol: MilitaryProperties | string, units?: readonly MilitaryProperties[]) => {
+        const image = militaryImage(asProps(symbol), units);
         if (!image) return undefined;
         return new L.Icon({
             iconUrl: image.url,
@@ -75,14 +79,14 @@ export function leafletMilitarySymbols(L: LeafletNamespace): MilitaryLeaflet {
     const layer: MilitaryLeaflet['layer'] = (data, options) => {
         const group = new L.LayerGroup();
         const features = Array.isArray(data) ? data : (data as GeoJSON.FeatureCollection).features;
-        for (const f of features as readonly GeoJSON.Feature[]) {
-            const props = (f.properties as {military?: MilitaryProperties} | null)?.military;
-            if (!props || f.geometry?.type !== 'Point') continue;
+        for (const {feature: f, props, units} of militaryPictures(features as readonly GeoJSON.Feature[])) {
+            if (f.geometry?.type !== 'Point') continue;
             const [lon, lat] = f.geometry.coordinates;
-            const m = marker([lat, lon], props, options?.marker);
-            if (!m) continue;
-            for (const line of groundLines([lat, lon], props)) group.addLayer(line);
-            group.addLayer(m);
+            const i = icon(props, units);
+            if (!i) continue;
+            // A bracket's units' ground amplifiers, under it, as each unit's own.
+            for (const p of units ?? [props]) for (const line of groundLines([lat, lon], p)) group.addLayer(line);
+            group.addLayer(new L.Marker([lat, lon], {...options?.marker, icon: i}));
         }
         return group;
     };

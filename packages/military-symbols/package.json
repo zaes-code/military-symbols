@@ -1,6 +1,6 @@
 {
   "name": "@zaes/military-symbols",
-  "version": "0.6.0",
+  "version": "0.8.0",
   "author": "ZAES",
   "contributors": [
     "Edwin Sanchez <edwin.sanchez@zaes.com>"
@@ -25,6 +25,15 @@
     "maplibre",
     "geojson"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zaes-code/military-symbols.git",
+    "directory": "packages/military-symbols"
+  },
+  "homepage": "https://www.zaes.com/docs/military-symbols/",
+  "bugs": {
+    "url": "https://github.com/zaes-code/military-symbols/issues"
+  },
   "license": "MIT AND Apache-2.0",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
@@ -109,8 +118,8 @@
   "dependencies": {
     "@types/geojson": "^7946.0.16",
     "@zaes/sidc": "0.2.0",
-    "@zaes/symbology-editor": "0.5.0",
-    "@zaes/symbology-engine": "0.5.0"
+    "@zaes/symbology-editor": "0.7.0",
+    "@zaes/symbology-engine": "0.7.0"
   },
   "peerDependencies": {
     "@types/leaflet": ">=1.9",

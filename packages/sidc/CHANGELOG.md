@@ -13,6 +13,10 @@ the npm publish dates — when a version actually became installable.
 
 ## [Unreleased]
 
+### Changed
+
+- **The npm page links to the source, the documentation and the issue tracker** (`repository`, `homepage`, `bugs`).
+
 ## [0.2.0] — 2026-11-16
 
 ### Added

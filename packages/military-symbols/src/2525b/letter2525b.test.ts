@@ -67,10 +67,9 @@ describe('2525B letter codes', () => {
         expect(renderSymbol('SFPP-----------').svg).not.toBe(renderSymbol('SFAP-----------').svg);
     });
 
-    it('draws the installation indicator only with H in position 11 (field AC)', () => {
-        expect(renderSymbol('SFGPIR---------', B).svg).not.toBe(renderSymbol('SFGPIR----H----', B).svg);
-        expect(renderSymbol('SFGPIR----H----', B).svg).toBe(renderSymbol('SFGPIR----H----').svg);
-        expect(renderSymbol('SFGPIR---------').svg).toBe(renderSymbol('SFGPIR----H----').svg);
+    it('draws the installation indicator on every installation, as its plates do', () => {
+        expect(renderSymbol('SFGPIR---------', B).svg).toBe(renderSymbol('SFGPIR----H----', B).svg);
+        expect(renderSymbol('SFGPIR---------', B).svg).toBe(renderSymbol('SFGPIR---------').svg);
     });
 
     it("draws what 2525B's and 2525C's plates draw where the fonts differ", () => {

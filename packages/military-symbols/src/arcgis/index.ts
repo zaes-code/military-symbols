@@ -15,7 +15,7 @@
  *
  * @module @zaes/military-symbols/arcgis
  */
-import {militaryGroundLines, militaryImage, type MilitaryProperties} from '../map/index.js';
+import {militaryGroundLines, militaryImage, militaryPictures, type MilitaryProperties} from '../map/index.js';
 
 /** Points per CSS pixel: the SDK sizes symbols in points. */
 const PT = 0.75;
@@ -51,10 +51,11 @@ export interface MilitaryGraphic {
 /**
  * A symbol as a picture marker symbol. The SDK centers a picture on its point: the offsets move it so
  * the symbol's own position (the octagon's center, or a headquarters staff's foot) is on the point.
- * Undefined for a code this library does not draw.
+ * Undefined for a code this library does not draw. A bracket of units at one location (`UNITS_AT_LOCATION`) takes
+ * its units' properties, top to bottom.
  */
-export function militaryPictureMarker(symbol: MilitaryProperties | string): MilitaryPictureMarker | undefined {
-    const image = militaryImage(typeof symbol === 'string' ? {name: symbol} : symbol);
+export function militaryPictureMarker(symbol: MilitaryProperties | string, units?: readonly MilitaryProperties[]): MilitaryPictureMarker | undefined {
+    const image = militaryImage(typeof symbol === 'string' ? {name: symbol} : symbol, units);
     if (!image) return undefined;
     return {
         type: 'picture-marker',
@@ -69,20 +70,20 @@ export function militaryPictureMarker(symbol: MilitaryProperties | string): Mili
 
 /**
  * Graphics for saved symbols: each Point feature with `properties.military` as its ground amplifiers
- * (AH, AI, AK; drawn first, so under it) and its picture marker, the feature's properties as attributes.
- * Features that are not drawable military symbols are skipped.
+ * (AH, AI, AK; drawn first, so under it) and its picture marker, the feature's properties as attributes; units at
+ * one location in their bracket. Features that are not drawable military symbols are skipped.
  */
 export function militaryGraphics(data: {readonly type?: string; readonly features: readonly MilitaryFeatureLike[]} | readonly MilitaryFeatureLike[]): MilitaryGraphic[] {
     const out: MilitaryGraphic[] = [];
     const features: readonly MilitaryFeatureLike[] = Array.isArray(data) ? data : (data as {features: readonly MilitaryFeatureLike[]}).features;
-    for (const f of features) {
-        const props = (f.properties as {military?: MilitaryProperties} | null | undefined)?.military;
+    for (const {feature: f, props, units} of militaryPictures(features as readonly (MilitaryFeatureLike & {readonly id?: string | number})[])) {
         const xy = f.geometry?.type === 'Point' ? (f.geometry.coordinates as number[]) : undefined;
-        if (!props || !xy || !Number.isFinite(xy[0]) || !Number.isFinite(xy[1])) continue;
+        if (!xy || !Number.isFinite(xy[0]) || !Number.isFinite(xy[1])) continue;
         const [longitude, latitude] = xy;
-        const marker = militaryPictureMarker(props);
+        const marker = militaryPictureMarker(props, units);
         if (!marker) continue;
-        for (const line of militaryGroundLines(props, [longitude, latitude])) {
+        // A bracket's units' ground amplifiers, under it, as each unit's own.
+        for (const line of (units ?? [props]).flatMap((p) => militaryGroundLines(p, [longitude, latitude]))) {
             out.push({
                 geometry: {type: 'polyline', paths: [line.coordinates.map(([x, y]) => [x, y])], spatialReference: {wkid: 4326}},
                 // The SDK's dotted line is its own pattern; the standard asks only for uniform dots.

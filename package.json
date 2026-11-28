@@ -20,8 +20,10 @@
     "check:layering": "node scripts/check-layering.mjs",
     "check": "npm run typecheck && npm run lint && npm test && npm run check:layering && npm run build",
     "start": "vite",
-    "build:demo": "vite build",
+    "start:extras": "vite --mode extras",
+    "build:demo": "vite build && node scripts/check-free-demo.mjs build/site",
     "prestart": "node scripts/copy-maplibre-worker.mjs",
+    "prestart:extras": "node scripts/copy-maplibre-worker.mjs",
     "prebuild:demo": "node scripts/copy-maplibre-worker.mjs"
   },
   "devDependencies": {
@@ -29,8 +31,8 @@
     "@types/geojson": "^7946.0.16",
     "@types/leaflet": "^1.9.12",
     "@types/node": "^22.20.1",
-    "@zaes/symbology-editor": "0.5.0",
-    "@zaes/symbology-engine": "0.5.0",
+    "@zaes/symbology-editor": "0.7.0",
+    "@zaes/symbology-engine": "0.7.0",
     "eslint": "^10.14.0",
     "globals": "^17.13.0",
     "leaflet": "^1.9.4",

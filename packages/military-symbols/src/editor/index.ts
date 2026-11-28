@@ -21,6 +21,7 @@ import {
     type PointSize,
     type ProjectedPosition,
     type ViewAdapter,
+    UNITS_AT_LOCATION,
 } from '../map/index.js';
 
 export {HANDLE_RADIUS_PX, HIT_TOLERANCE_PX, SymbolHistory as MilitarySymbolsHistory} from '@zaes/symbology-editor';
@@ -91,8 +92,24 @@ export class MilitarySymbolsInteraction extends SymbolInteraction<'military', Mi
         const {chrome, ...rest} = options;
         // The family reads its chrome at every paint, so `setChrome` takes effect at the next one.
         const look = {chrome: {...chrome}};
-        super({...MILITARY_EDITING, chrome: () => ({...MILITARY_CHROME, ...look.chrome})}, collection, view, rest);
+        // The host's own rule, kept apart: the rule the editor is given adds the group's to it.
+        const host = {allowFor: rest.allowFor};
+        const allowFor = groupRules(collection, host);
+        super({...MILITARY_EDITING, chrome: () => ({...MILITARY_CHROME, ...look.chrome})}, collection, view, {...rest, allowFor});
         this.look = look;
+        this.host = host;
+        this.allowFor = allowFor;
+    }
+
+    private readonly host: {allowFor?: EditorOptions<MilitaryFeature>['allowFor']};
+    private readonly allowFor: NonNullable<EditorOptions<MilitaryFeature>['allowFor']>;
+
+    /** As the editor's; a host's `allowFor` applies with the rules for units at one location. */
+    override setOptions(options: EditorOptions<MilitaryFeature>): void {
+        // Called by the editor's own constructor, before this class has its rule.
+        if (!this.allowFor) return super.setOptions(options);
+        if ('allowFor' in options) this.host.allowFor = options.allowFor;
+        super.setOptions({...options, allowFor: this.allowFor});
     }
 
     /** Replace the handles' look (over the default) and repaint. */
@@ -100,6 +117,23 @@ export class MilitarySymbolsInteraction extends SymbolInteraction<'military', Mi
         this.look.chrome = {...chrome};
         this.setOptions({});
     }
+}
+
+/**
+ * Units at one location: a bracket and the units in it take no direction or size (the bracket draws them at
+ * one size, and a direction is a unit's own once it stands alone). A unit's location handle is drawn over it, a
+ * reticle unless the handles' anchor has a look of its own; dragging it, or the unit, takes the unit out. The
+ * host's own `allowFor` still applies.
+ */
+function groupRules(collection: MilitaryCollection, host: {allowFor?: EditorOptions<MilitaryFeature>['allowFor']}): NonNullable<EditorOptions<MilitaryFeature>['allowFor']> {
+    return (f, action) => {
+        // Not stacking, a unit stands alone (and the bracket is not drawn): the rules do not apply.
+        const stacked = getMilitaryConfig().stackUnits;
+        const bracket = stacked && f.properties.military.name === UNITS_AT_LOCATION;
+        const inBracket = stacked && collection.groupOf(String(f.id)) !== undefined;
+        if ((bracket || inBracket) && (action === 'rotate' || action === 'resize')) return false;
+        return host.allowFor ? host.allowFor(f, action) !== false : true;
+    };
 }
 
 /** Edit on a map: any renderer that is the engine's map host. Returns the function that detaches. */

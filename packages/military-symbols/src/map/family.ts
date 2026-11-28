@@ -18,6 +18,7 @@ import {
     type GlyphDef,
     type Paint,
     type PaintContext,
+    type PointLeader,
     type PointSize,
     type ProjectedPosition,
     type SymbolFeature,
@@ -28,6 +29,7 @@ import {getEntity} from '@zaes/sidc/catalog';
 import {MAP_AMPLIFIERS, type Amplifiers, type PairingLine} from '../amplifiers.js';
 import {extensionsVersion, registeredEntity} from '../extensions.js';
 import {renderSymbol, type LetterStandard, type SymbolOptions} from '../render.js';
+import {renderSymbolGroup} from '../group.js';
 import {cleanAreaOfUncertainty, cleanPairingLine, cleanTrailer, dynamicAmplifierPaints} from './dynamic.js';
 import {svgToGlyph} from './svgToGlyph.js';
 
@@ -46,7 +48,28 @@ export interface MilitaryProperties {
      * symbol so it draws the same whatever the map's display options say. Default the display options'.
      */
     letterStandard?: LetterStandard;
+    /**
+     * Units at one location (`name` {@link UNITS_AT_LOCATION}): the ids of the symbols in its bracket, top to
+     * bottom (MIL-STD-2525E 5.3.13, APP-6(E) Figure 1-11). Each is a symbol of its own, at the bracket's location.
+     */
+    members?: string[];
 }
+
+/**
+ * The name of a bracket of units at one location: a point whose `members` are the ids of the symbols in it,
+ * drawn one above another in its bracket, the line from its middle ending at the location. The units stay
+ * symbols of their own (selected, edited, saved alone); moving the bracket moves them, and moving one of them
+ * takes it out. Made with {@link MilitaryCollection.groupAtLocation}.
+ */
+export const UNITS_AT_LOCATION = 'units-at-location';
+
+/** The most units one bracket takes: past that a group is better split. */
+const MAX_MEMBERS = 10;
+
+const isGroupName = (name: unknown): boolean => name === UNITS_AT_LOCATION;
+
+/** Counts changes to any bracket in any collection: remembered image keys made before one are made again. */
+let groupsVersion = 0;
 
 export type MilitaryFeature = SymbolFeature<'military', MilitaryProperties>;
 
@@ -57,14 +80,31 @@ export interface MilitaryConfig {
     display: Omit<SymbolOptions, 'size' | 'amplifiers'>;
     /** Show amplifiers. */
     amplifiers: boolean;
-    /** The halo behind text, for reading it on a map. */
+    /** The halo behind text, for reading it on a map, unless the display options give `textHaloColor`. */
     halo: string;
-    /** Symbols shrink when the map is zoomed out past this scale (1:N); 0 never. */
+    /**
+     * Draw the units of a bracket ({@link UNITS_AT_LOCATION}) stacked in it, one above another (2525E 5.3.13).
+     * `false` draws each unit alone at its location and no bracket; the groups are kept, so `true` stacks them
+     * again. Default true.
+     */
+    stackUnits: boolean;
+    /**
+     * Symbols shrink when the map is zoomed out past this scale (1:N): full size at 1:N and closer, then
+     * the square root of how far out the map is (half size at four times N), never below half. 0 (the
+     * default) never shrinks them. A scale closer than 1:5,000 is taken as 1:5,000: the maps draw each
+     * symbol's picture at one meter a pixel (about 1:3,780), where it must be full size.
+     */
     fullSizeScale: number;
 }
 
-const DEFAULTS: MilitaryConfig = {symbolPx: 40, display: {}, amplifiers: true, halo: 'rgba(255, 255, 255, 0.9)', fullSizeScale: 0};
+const DEFAULTS: MilitaryConfig = {symbolPx: 40, display: {}, amplifiers: true, halo: 'rgba(255, 255, 255, 0.9)', fullSizeScale: 0, stackUnits: true};
 let config: MilitaryConfig = {...DEFAULTS};
+/**
+ * The closest `fullSizeScale` taken. The maps paint each symbol's picture at one meter a pixel (map scale
+ * 1:3,780) and scale it on the map; a full-size scale closer than that would shrink the picture as it is painted
+ * and again on the map.
+ */
+const MIN_FULL_SIZE_SCALE = 5000;
 const glyphs = new Map<string, GlyphDef>();
 /**
  * At most this many glyphs are kept: tracks whose direction or text keeps changing draw a new glyph for
@@ -81,6 +121,7 @@ function freshCache(): void {
     if (drawnWith === extensionsVersion()) return;
     drawnWith = extensionsVersion();
     glyphs.clear();
+    layouts.clear();
     boxes.clear();
 }
 
@@ -91,9 +132,11 @@ export function configureMilitarySymbols(patch: Partial<MilitaryConfig>): void {
     if (patch.display && typeof patch.display === 'object') next.display = {...patch.display};
     if (typeof patch.amplifiers === 'boolean') next.amplifiers = patch.amplifiers;
     if (typeof patch.halo === 'string') next.halo = patch.halo;
-    if (typeof patch.fullSizeScale === 'number' && patch.fullSizeScale >= 0) next.fullSizeScale = patch.fullSizeScale;
+    if (typeof patch.stackUnits === 'boolean') next.stackUnits = patch.stackUnits;
+    if (typeof patch.fullSizeScale === 'number' && patch.fullSizeScale >= 0) next.fullSizeScale = patch.fullSizeScale > 0 ? Math.max(MIN_FULL_SIZE_SCALE, patch.fullSizeScale) : 0;
     config = next;
     glyphs.clear();
+    layouts.clear();
     boxes.clear();
 }
 
@@ -147,6 +190,7 @@ const drawOptions = (props: MilitaryProperties): Omit<SymbolOptions, 'size' | 'a
 
 /** A symbol's name for people: its entity's path in the catalog, or the code. */
 export function militaryDisplayName(name: string): string {
+    if (isGroupName(name)) return 'Units at one location';
     const parsed = parseSidc(name);
     if (!parsed.ok || parsed.sidc.kind !== 'numeric') return name;
     const e = registeredEntity(parsed.sidc.symbolSet, parsed.sidc.entityCode) ?? getEntity(parsed.sidc.symbolSet, parsed.sidc.entityCode, parsed.sidc.standard);
@@ -161,9 +205,24 @@ function toNumber(v: unknown): number | undefined {
 
 function cleanProps(raw: MilitaryProperties): MilitaryProperties {
     const out: MilitaryProperties = {name: raw.name};
-    if (raw.amplifiers && typeof raw.amplifiers === 'object') {
+    const amplifiers = cleanAmplifiers(raw.amplifiers);
+    if (amplifiers) out.amplifiers = amplifiers;
+    if (isPointSize(raw.size)) out.size = raw.size;
+    if (typeof raw.direction === 'number' && isFinite(raw.direction)) out.direction = ((raw.direction % 360) + 360) % 360;
+    if (LETTER_STANDARDS.includes(raw.letterStandard as LetterStandard)) out.letterStandard = raw.letterStandard;
+    // A bracket keeps only its members: ids, each once.
+    if (isGroupName(raw.name)) {
+        const members = Array.isArray(raw.members) ? [...new Set(raw.members.filter((m): m is string => typeof m === 'string' && m !== ''))].slice(0, MAX_MEMBERS) : [];
+        return {name: raw.name, members};
+    }
+    return out;
+}
+
+/** Saved amplifiers as drawn: text kept, numbers read, the measured ones checked; undefined when none is left. */
+function cleanAmplifiers(raw: unknown): Amplifiers | undefined {
+    if (raw && typeof raw === 'object') {
         const a: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(raw.amplifiers)) {
+        for (const [k, v] of Object.entries(raw)) {
             if (k === 'Q') {
                 // A direction saved as text ("45") is read as the number it is; anything else is dropped.
                 const q = toNumber(v);
@@ -179,19 +238,16 @@ function cleanProps(raw: MilitaryProperties): MilitaryProperties {
             else if (k === 'AK') a[k] = cleanPairingLine(v);
             if (a[k] === undefined) delete a[k];
         }
-        if (Object.keys(a).length) out.amplifiers = a as Amplifiers;
+        if (Object.keys(a).length) return a as Amplifiers;
     }
-    if (isPointSize(raw.size)) out.size = raw.size;
-    if (typeof raw.direction === 'number' && isFinite(raw.direction)) out.direction = ((raw.direction % 360) + 360) % 360;
-    if (LETTER_STANDARDS.includes(raw.letterStandard as LetterStandard)) out.letterStandard = raw.letterStandard;
-    return out;
+    return undefined;
 }
 
 export const MILITARY_SCHEMA: CollectionSchema<'military', MilitaryProperties> = {
     key: 'military',
     idPrefix: 'mil',
     label: 'military symbol',
-    isName: isMilitarySidc,
+    isName: (name: string): name is string => isGroupName(name) || isMilitarySidc(name),
     geometryOf: () => 'point',
     displayName: militaryDisplayName,
     clean: cleanProps,
@@ -217,6 +273,12 @@ export class MilitaryCollection extends SymbolCollection<'military', MilitaryPro
     private readonly linkedFrom = new Map<string, Set<string>>();
     /** Each linked line's target, by the id of the symbol that draws it. */
     private readonly linkOf = new Map<string, string>();
+    /** The bracket each unit at one location is in, by the unit's id. */
+    private readonly bracketOf = new Map<string, string>();
+    /** Each bracket's units as last indexed, by the bracket's id. */
+    private readonly unitsOf = new Map<string, readonly string[]>();
+    /** Set while the collection writes its own group changes, which it does not react to again. */
+    private grouping = false;
 
     constructor() {
         super(MILITARY_SCHEMA);
@@ -224,39 +286,215 @@ export class MilitaryCollection extends SymbolCollection<'military', MilitaryPro
             if (change.type === 'reset') {
                 this.linkedFrom.clear();
                 this.linkOf.clear();
+                this.bracketOf.clear();
+                this.unitsOf.clear();
+                // Brackets first: holding a unit needs its bracket known.
+                for (const f of this.list()) this.indexGroup(String(f.id));
                 for (const f of this.list()) {
                     this.hold(f);
                     this.index(String(f.id));
                 }
                 this.syncAll();
+                // A restored state may name units that are gone (a file, an undo step taken mid-change).
+                for (const id of [...this.unitsOf.keys()]) this.tidyGroup(id);
             } else if (change.type === 'remove') {
                 this.index(change.id);
-                // A symbol replaced in place (removed, then added with the same id) keeps its links: wait
-                // until the current task has run before cutting them.
+                const bracket = this.bracketOf.get(change.id);
+                const units = this.unitsOf.get(change.id);
+                // A symbol replaced in place (removed, then added with the same id) keeps its links and its
+                // place in a bracket: wait until the current task has run before cutting them.
                 queueMicrotask(() => {
-                    if (!this.has(change.id)) this.unlink(change.id);
+                    if (this.has(change.id)) return;
+                    this.unlink(change.id);
+                    if (units) this.removeGroup(change.id, units);
+                    else if (bracket) this.leaveGroup(change.id, bracket);
                 });
             } else {
                 // One symbol, or many changed together (`ids`).
                 for (const id of 'ids' in change ? (change as {ids: readonly string[]}).ids : [change.id]) {
                     const f = this.get(id);
                     if (f) this.hold(f);
-                    this.index(id);
+                    this.index(id, f);
                     this.syncFrom(id);
+                    // With no bracket anywhere, only a symbol that has just become one has group work to do.
+                    if (!this.grouping && (this.unitsOf.size || (f && isGroupName(f.properties.military.name)))) this.syncGroup(id);
                 }
             }
         });
     }
 
-    /** Records the collection of a symbol that draws a linked pairing line: only those look one up. */
+    /** The bracket a symbol is in, by its id: undefined for a symbol on its own. */
+    groupOf(id: string): string | undefined {
+        return this.bracketOf.get(id);
+    }
+
+    /**
+     * Brackets symbols at one location (MIL-STD-2525E 5.3.13, APP-6(E) Figure 1-11): a new symbol
+     * {@link UNITS_AT_LOCATION} at the first one's location, the others moved there, drawn one above another
+     * in the order given. A symbol already in a bracket leaves it. Returns the bracket's id; undefined with fewer
+     * than two symbols this collection holds.
+     */
+    groupAtLocation(ids: readonly string[], options: {id?: string} = {}): string | undefined {
+        const units = [...new Set(ids)].filter((id) => this.has(id) && !isGroupName(this.get(id)!.properties.military.name)).slice(0, MAX_MEMBERS);
+        if (units.length < 2) return undefined;
+        const at = drawnPoints(this.get(units[0]!)!)[0]!;
+        const was = this.grouping;
+        this.grouping = true;
+        try {
+            for (const id of units) {
+                const from = this.bracketOf.get(id);
+                if (from) this.leaveGroup(id, from);
+                this.setPoints(id, [[at[0], at[1]]]);
+            }
+            const bracket = this.add({type: 'Feature', ...(options.id ? {id: options.id} : {}), geometry: {type: 'Point', coordinates: [at[0], at[1]]}, properties: {military: {name: UNITS_AT_LOCATION, members: units}}});
+            // Under its units, so they are picked over its ticks.
+            this.move(bracket, 'back');
+            this.indexGroup(bracket);
+            this.touch(units);
+            return bracket;
+        } finally {
+            this.grouping = was;
+        }
+    }
+
+    /** Takes the bracket away and leaves its units at its location, each a symbol on its own. */
+    ungroup(bracket: string): void {
+        groupsVersion++;
+        const units = this.unitsOf.get(bracket);
+        if (!units) return;
+        const was = this.grouping;
+        this.grouping = true;
+        try {
+            this.unitsOf.delete(bracket);
+            for (const id of units) this.bracketOf.delete(id);
+            this.remove(bracket);
+            this.touch(units);
+        } finally {
+            this.grouping = was;
+        }
+    }
+
+    /** Records a bracket's units (or forgets a symbol that is no longer one). */
+    private indexGroup(id: string): void {
+        groupsVersion++;
+        const f = this.get(id);
+        const before = this.unitsOf.get(id);
+        const now = f && isGroupName(f.properties.military.name) ? (f.properties.military.members ?? []) : undefined;
+        if (before) for (const unit of before) if (this.bracketOf.get(unit) === id) this.bracketOf.delete(unit);
+        if (now) {
+            this.unitsOf.set(id, now);
+            for (const unit of now) this.bracketOf.set(unit, id);
+            if (f) owners.set(f, this);
+        } else this.unitsOf.delete(id);
+    }
+
+    /**
+     * After a symbol changes: a bracket that moved takes its units with it, and a unit that moved off its
+     * bracket's location leaves it (dragged out). A bracket whose units changed has them drawn again.
+     */
+    private syncGroup(id: string): void {
+        const f = this.get(id);
+        if (!f) return;
+        if (isGroupName(f.properties.military.name)) {
+            const before = this.unitsOf.get(id) ?? [];
+            this.indexGroup(id);
+            const units = this.unitsOf.get(id) ?? [];
+            const at = drawnPoints(f)[0];
+            const was = this.grouping;
+            this.grouping = true;
+            try {
+                for (const unit of units) {
+                    const u = this.get(unit);
+                    const p = u ? drawnPoints(u)[0] : undefined;
+                    if (u && at && p && (p[0] !== at[0] || p[1] !== at[1])) this.setPoints(unit, [[at[0], at[1]]]);
+                }
+                if (JSON.stringify(before) !== JSON.stringify(units)) this.touch([...new Set([...before, ...units])].filter((u) => this.has(u)));
+            } finally {
+                this.grouping = was;
+            }
+            return;
+        }
+        const bracket = this.bracketOf.get(id);
+        const b = bracket ? this.get(bracket) : undefined;
+        if (!bracket || !b) return;
+        const at = drawnPoints(b)[0];
+        const p = drawnPoints(f)[0];
+        if (at && p && (p[0] !== at[0] || p[1] !== at[1])) this.leaveGroup(id, bracket);
+        // A unit's new look moves the others in the bracket: they are drawn again.
+        else this.touch([bracket, ...(this.unitsOf.get(bracket) ?? []).filter((u) => u !== id)]);
+    }
+
+    /** Takes a unit out of its bracket; a bracket left with one unit goes, the unit staying where it is. */
+    private leaveGroup(unit: string, bracket: string): void {
+        groupsVersion++;
+        const units = (this.unitsOf.get(bracket) ?? []).filter((u) => u !== unit);
+        this.bracketOf.delete(unit);
+        const was = this.grouping;
+        this.grouping = true;
+        try {
+            if (units.filter((u) => this.has(u)).length < 2) {
+                this.unitsOf.delete(bracket);
+                for (const u of units) this.bracketOf.delete(u);
+                if (this.has(bracket)) this.remove(bracket);
+                this.touch(units.filter((u) => this.has(u)));
+            } else {
+                this.setProperties(bracket, {members: units});
+                this.indexGroup(bracket);
+                this.touch(units);
+            }
+            if (this.has(unit)) this.touch([unit]);
+        } finally {
+            this.grouping = was;
+        }
+    }
+
+    /** A bracket removed takes its units with it: they are one group at one place. */
+    private removeGroup(bracket: string, units: readonly string[]): void {
+        groupsVersion++;
+        this.unitsOf.delete(bracket);
+        const was = this.grouping;
+        this.grouping = true;
+        try {
+            for (const u of units) {
+                if (this.bracketOf.get(u) === bracket) this.bracketOf.delete(u);
+                if (this.has(u)) this.remove(u);
+            }
+        } finally {
+            this.grouping = was;
+        }
+    }
+
+    /** A bracket's units that are gone are dropped from it; one left with fewer than two goes. */
+    private tidyGroup(bracket: string): void {
+        const units = this.unitsOf.get(bracket) ?? [];
+        const live = units.filter((u) => this.has(u));
+        if (live.length === units.length && live.length >= 2) return;
+        const gone = units.find((u) => !this.has(u));
+        if (gone) this.leaveGroup(gone, bracket);
+        else if (live.length < 2) this.leaveGroup(live[0] ?? '', bracket);
+    }
+
+    /** Sends symbols to the renderers again, unchanged: their place in a bracket moved. */
+    private touch(ids: readonly string[]): void {
+        const was = this.grouping;
+        this.grouping = true;
+        try {
+            for (const id of ids) if (this.has(id)) this.setProperties(id, {});
+        } finally {
+            this.grouping = was;
+        }
+    }
+
+    /** Records the collection of a symbol that draws a linked pairing line, or is in a bracket: only those look one up. */
     private hold(f: MilitaryFeature): void {
-        if (f.properties.military.amplifiers?.AK?.target) owners.set(f, this);
+        const p = f.properties.military;
+        if (p.amplifiers?.AK?.target || isGroupName(p.name) || this.bracketOf.has(String(f.id))) owners.set(f, this);
     }
 
     /** Records (or forgets) the target of `id`'s pairing line, as it stands now. */
-    private index(id: string): void {
+    private index(id: string, f: MilitaryFeature | undefined = this.get(id)): void {
         const before = this.linkOf.get(id);
-        const now = this.get(id)?.properties.military.amplifiers?.AK?.target;
+        const now = f?.properties.military.amplifiers?.AK?.target;
         if (before === now) return;
         if (before !== undefined) {
             const from = this.linkedFrom.get(before);
@@ -342,11 +580,20 @@ export class MilitaryCollection extends SymbolCollection<'military', MilitaryPro
         });
         if (renamed.size) {
             for (const id of result.loaded) {
-                const ak = this.get(id)?.properties.military.amplifiers?.AK;
+                const props = this.get(id)?.properties.military;
+                const ak = props?.amplifiers?.AK;
                 if (ak?.target && renamed.has(ak.target)) this.setLink(id, {...ak, target: renamed.get(ak.target)});
+                if (props && isGroupName(props.name) && props.members?.some((m) => renamed.has(m))) this.setProperties(id, {members: props.members.map((m) => renamed.get(m) ?? m)});
             }
             this.syncAll();
         }
+        // Brackets indexed again from the loaded state: while the load ran, a bracket whose units were being
+        // renamed named units of another bracket.
+        this.bracketOf.clear();
+        this.unitsOf.clear();
+        for (const f of this.list()) this.indexGroup(String(f.id));
+        for (const f of this.list()) this.hold(f);
+        for (const id of [...this.unitsOf.keys()]) this.tidyGroup(id);
         return result;
     }
 }
@@ -377,11 +624,17 @@ function pictured(props: MilitaryProperties): Amplifiers | undefined {
     return shown && Object.keys(shown).length ? (shown as Amplifiers) : undefined;
 }
 
+/** The halo behind text on the map: the display options' `textHaloColor`, else the configured halo. */
+const haloColor = (): string => config.display.textHaloColor ?? config.halo;
+
+/** Everything a symbol's picture depends on, for the caches. */
+const lookKey = (props: MilitaryProperties): string => JSON.stringify([props.name, pictured(props) ?? null, props.letterStandard ?? null]);
+
 /** The glyph a symbol draws as, at the configured size, cached by everything that changes it. */
 export function militaryGlyph(props: MilitaryProperties): GlyphDef {
     freshCache();
     const amplifiers = pictured(props);
-    const key = JSON.stringify([props.name, amplifiers ?? null, props.letterStandard ?? null]);
+    const key = lookKey(props);
     let glyph = glyphs.get(key);
     if (!glyph) {
         const rendered = renderSymbol(props.name, {...drawOptions(props), size: config.symbolPx, amplifiers});
@@ -405,7 +658,84 @@ export function militaryGlyph(props: MilitaryProperties): GlyphDef {
 const boxes = new Map<string, {x: number; y: number; width: number; height: number; center: {x: number; y: number}}>();
 function militaryBox(props: MilitaryProperties): {x: number; y: number; width: number; height: number; center: {x: number; y: number}} {
     militaryGlyph(props);
-    return boxes.get(JSON.stringify([props.name, pictured(props) ?? null, props.letterStandard ?? null]))!;
+    return boxes.get(lookKey(props))!;
+}
+
+// ── units at one location ─────────────────────────────────────────────────────────────────────────
+
+/** A bracket's look, in CSS pixels at medium size round its location (y down). */
+interface GroupLayout {
+    readonly key: string;
+    readonly glyph: GlyphDef;
+    /** The bracket and its line, where the bracket is picked. */
+    readonly pick: {x: number; y: number; width: number; height: number};
+    /** Where each unit's anchor is drawn, by id. */
+    readonly slots: ReadonlyMap<string, {x: number; y: number}>;
+}
+
+const layouts = new Map<string, GroupLayout>();
+
+/** A bracket and its units scale with the map's zoom shrink alone: the units' own sizes are not the group's. */
+const groupScale = (resolution: number): number => (config.fullSizeScale > 0 ? pointZoomFactor(resolution, config.fullSizeScale, 0.5) : 1);
+
+/** Where a unit in a bracket is drawn, from its location, in CSS pixels at medium size; undefined for any other symbol. */
+function slotOf(f: MilitaryFeature): {x: number; y: number} | undefined {
+    if (!config.stackUnits) return undefined;
+    const collection = owners.get(f);
+    const group = collection?.groupOf(String(f.id));
+    const bracket = group ? collection!.get(group) : undefined;
+    return bracket ? groupLayoutOf(bracket)?.slots.get(String(f.id)) : undefined;
+}
+
+/**
+ * A bracket's layout from its units as they are drawn now: the units one above another, their octagons'
+ * centers on one line, the bracket on their left and its line, ending at the location, from its middle
+ * (as `renderSymbolGroup` draws them).
+ */
+function groupLayoutOf(bracket: MilitaryFeature): GroupLayout | undefined {
+    // Not stacking: the units stand alone and the bracket draws nothing.
+    if (!config.stackUnits) return undefined;
+    freshCache();
+    const collection = owners.get(bracket);
+    const ids = (bracket.properties.military.members ?? []).filter((id) => collection?.has(id));
+    const units = ids.map((id) => ({id, props: collection!.get(id)!.properties.military})).filter((u) => isMilitarySidc(u.props.name));
+    if (!units.length) return undefined;
+    const key = JSON.stringify(units.map((u) => [u.id, lookKey(u.props)]));
+    const known = layouts.get(key);
+    if (known) return known;
+    const size = config.symbolPx;
+    const line = Math.max(1, size * 0.05);
+    const stub = size * 0.4;
+    const tick = size * 0.2;
+    const gap = size * 0.12;
+    const bracketX = stub + line / 2;
+    const left = bracketX + gap;
+    const boxes = units.map((u) => militaryBox(u.props));
+    // The octagons' centers on one line: the unit reaching furthest left of its center sets it.
+    const center = Math.max(...boxes.map((b) => b.center.x - b.x));
+    const slots = new Map<string, {x: number; y: number}>();
+    let y = line / 2 + gap / 2;
+    units.forEach((u, i) => {
+        const b = boxes[i]!;
+        // The box's top left at (left + center - (cx - x), y); the anchor is -x, -y from it.
+        slots.set(u.id, {x: left + center - b.center.x, y: y - b.y});
+        y += b.height + gap;
+    });
+    const height = y - gap + gap / 2 + line / 2;
+    const mid = height / 2;
+    for (const [id, s] of slots) slots.set(id, {x: s.x, y: s.y - mid});
+    const color = config.display.monochrome ?? (config.display.darkBackground && !config.display.unfilled ? '#FFFFFF' : '#000000');
+    const t = line / 2;
+    const r = (v: number) => Math.round(v * 100) / 100;
+    const width = bracketX + tick + line;
+    const svg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${r(width)}" height="${r(height)}" viewBox="0 0 ${r(width)} ${r(height)}">` +
+        `<path d="M${r(bracketX + tick)} ${r(t)}H${r(bracketX)}V${r(height - t)}H${r(bracketX + tick)}M${r(bracketX)} ${r(mid)}H0" fill="none" stroke="${color}" stroke-width="${r(line)}" stroke-linejoin="miter" stroke-linecap="butt"/></svg>`;
+    const glyph = svgToGlyph({svg, width, height, anchor: {x: 0, y: mid}, octagon: {x: 0, y: 0, width, height}, problems: [], fields: [], extensions: []}, GLYPH_PX);
+    const layout: GroupLayout = {key, glyph, pick: {x: -2, y: -mid, width: bracketX + line + 4, height}, slots};
+    if (layouts.size >= 500) layouts.delete(layouts.keys().next().value as string);
+    layouts.set(key, layout);
+    return layout;
 }
 
 /** How much bigger than medium a symbol draws: its size, and the map's zoom shrink. */
@@ -413,6 +743,14 @@ export function militaryScale(props: MilitaryProperties, resolution?: number): n
     const size = POINT_SIZES[props.size ?? 'medium'];
     const zoom = resolution !== undefined && config.fullSizeScale > 0 ? pointZoomFactor(resolution, config.fullSizeScale, 0.5) : 1;
     return size * zoom;
+}
+
+/**
+ * How much a symbol drawn as one image (MapLibre's and OpenLayers' point images) is scaled at a resolution:
+ * the map's zoom shrink alone, since the image is drawn at its size.
+ */
+export function militaryImageScale(resolution: number): number {
+    return config.fullSizeScale > 0 ? pointZoomFactor(resolution, config.fullSizeScale, 0.5) : 1;
 }
 
 const anchorOf = (feature: MilitaryFeature): ProjectedPosition | undefined => {
@@ -424,14 +762,28 @@ export const MILITARY_PAINTER: SymbolPainter<MilitaryFeature> = {
     paint(feature: MilitaryFeature, context: PaintContext): Paint[] {
         const props = feature.properties?.military;
         const at = anchorOf(feature);
-        if (!props || !at || !isMilitarySidc(props.name)) return [];
-        return paintGlyph(militaryGlyph(props), {
-            at,
-            resolution: context.resolution,
-            main: '#000000',
-            scale: militaryScale(props, context.resolution),
-            colors: {resolve: (c) => c, halo: config.halo},
-        });
+        if (!props || !at) return [];
+        const paint = (glyph: GlyphDef, where: ProjectedPosition, scale: number) =>
+            paintGlyph(glyph, {at: where, resolution: context.resolution, main: '#000000', scale, colors: {resolve: (c) => c, halo: haloColor()}});
+        if (isGroupName(props.name)) {
+            const layout = groupLayoutOf(feature);
+            return layout ? paint(layout.glyph, at, groupScale(context.resolution)) : [];
+        }
+        if (!isMilitarySidc(props.name)) return [];
+        // A unit in a bracket is drawn in its place there, at the bracket's size.
+        const slot = slotOf(feature);
+        if (slot) {
+            const k = groupScale(context.resolution);
+            const m = k * context.resolution;
+            return paint(militaryGlyph(props), [at[0] + slot.x * m, at[1] - slot.y * m], k);
+        }
+        return paint(militaryGlyph(props), at, militaryScale(props, context.resolution));
+    },
+    drawnOffset(feature: MilitaryFeature, resolution: number) {
+        const slot = slotOf(feature);
+        if (!slot) return null;
+        const k = groupScale(resolution);
+        return {x: slot.x * k, y: slot.y * k};
     },
     outline(feature: MilitaryFeature): ProjectedPosition[] {
         const at = anchorOf(feature);
@@ -440,9 +792,17 @@ export const MILITARY_PAINTER: SymbolPainter<MilitaryFeature> = {
     // Any part of the symbol picks it: the editor tests the whole drawn box, not a circle round the anchor.
     pickBox(feature: MilitaryFeature, resolution: number) {
         const props = feature.properties?.military;
-        if (!props || !isMilitarySidc(props.name)) return null;
+        if (!props) return null;
+        if (isGroupName(props.name)) {
+            // The bracket and its line: the units in it pick themselves.
+            const b = groupLayoutOf(feature)?.pick;
+            const k = groupScale(resolution);
+            // Not drawn (no units, or not stacking): nothing to pick, not the circle round a location.
+            return b ? {x: b.x * k, y: b.y * k, width: b.width * k, height: b.height * k} : {x: 0, y: 0, width: 0, height: 0};
+        }
+        if (!isMilitarySidc(props.name)) return null;
         const b = militaryBox(props);
-        const k = militaryScale(props, resolution);
+        const k = slotOf(feature) ? groupScale(resolution) : militaryScale(props, resolution);
         return {x: b.x * k, y: b.y * k, width: b.width * k, height: b.height * k};
     },
     // The amplifiers measured on the map (5.3.7.13): drawn whether amplifiers are shown or not, as the
@@ -450,17 +810,29 @@ export const MILITARY_PAINTER: SymbolPainter<MilitaryFeature> = {
     underlay(feature: MilitaryFeature, context: PaintContext): Paint[] {
         const props = feature.properties?.military;
         const a = props?.amplifiers;
+        // Almost no symbol has these: ask before projecting its location.
+        if (!props || !a || !(a.AH || a.AI || a.AK)) return [];
         const at = anchorOf(feature);
-        if (!props || !a || !at || !(a.AH || a.AI || a.AK) || !isMilitarySidc(props.name)) return [];
-        // The frame's center, for the pairing line: above the location for a headquarters.
+        if (!at || !isMilitarySidc(props.name)) return [];
+        // The frame's center, for the pairing line: above the location for a headquarters, in its place for a
+        // unit in a bracket.
+        const slot = slotOf(feature) ?? {x: 0, y: 0};
         const c = militaryBox(props).center;
-        const k = militaryScale(props, context.resolution) * context.resolution;
-        return dynamicAmplifierPaints(a, at, [at[0] + c.x * k, at[1] - c.y * k], fromMercator(at)[1], pairedEnd(feature, a.AK, context.resolution));
+        const k = (slotOf(feature) ? groupScale(context.resolution) : militaryScale(props, context.resolution)) * context.resolution;
+        return dynamicAmplifierPaints(a, at, [at[0] + (slot.x + c.x) * k, at[1] - (slot.y + c.y) * k], fromMercator(at)[1], pairedEnd(feature, a.AK, context.resolution));
     },
 };
 
 /** A saved symbol's location, for the renderers that draw point symbols as images. */
 export const militaryPointOf = (f: MilitaryFeature): readonly number[] | null => (f.geometry.type === 'Point' ? f.geometry.coordinates : null);
+
+/**
+ * How a symbol stands on its leader line in 3D (MapLibre with terrain, or any renderer that lifts point
+ * symbols): a dashed line, so it reads as a guide to the location and never as a mark of the symbol (a
+ * staff, a speed leader).
+ * A renderer's own leader options are laid over it.
+ */
+export const MILITARY_POINT_LEADER: PointLeader = {dashPx: [6, 4]};
 
 /**
  * What a symbol's picture depends on, for the renderers' image caches: its properties less the amplifiers
@@ -470,7 +842,24 @@ export function militaryImageKey(f: MilitaryFeature): string {
     // Exactly what the picture draws (`pictured`: no text when amplifiers are hidden, the direction as Q),
     // so symbols that look alike share one image.
     const props = f.properties.military;
-    return JSON.stringify([props.name, pictured(props) ?? null, props.size ?? null, props.letterStandard ?? null, configKey(), extensionsVersion()]);
+    // A move keeps the properties object, so a moving symbol's key is made once. Anything else that changes
+    // the picture gives it new properties, a new configuration, new registrations or a change to a bracket
+    // (a unit's place in one is in its picture; an undo can bring back properties from another arrangement).
+    const known = imageKeys.get(props);
+    if (known && known.config === config && known.extensions === extensionsVersion() && known.groups === groupsVersion) return known.key;
+    const key = imageKeyOf(f, props);
+    imageKeys.set(props, {config, extensions: extensionsVersion(), groups: groupsVersion, key});
+    return key;
+}
+
+/** Each symbol's image key, by its properties object. */
+const imageKeys = new WeakMap<MilitaryProperties, {config: MilitaryConfig; extensions: number; groups: number; key: string}>();
+
+function imageKeyOf(f: MilitaryFeature, props: MilitaryProperties): string {
+    // A bracket's picture is its layout; a unit in one is drawn in its place, which is in its image.
+    if (isGroupName(props.name)) return JSON.stringify([props.name, groupLayoutOf(f)?.key ?? null, configKey()]);
+    const slot = slotOf(f);
+    return JSON.stringify([props.name, pictured(props) ?? null, slot ? null : (props.size ?? null), props.letterStandard ?? null, slot ? [Math.round(slot.x * 10), Math.round(slot.y * 10)] : null, configKey(), extensionsVersion()]);
 }
 
 /** The configuration as a string, made once per configuration rather than once per symbol. */
@@ -498,16 +887,75 @@ export interface MilitaryImage {
  * and amplifier setting, its own size and direction), as an image; undefined for a code this family
  * does not draw. The amplifiers measured on the ground are not in it: see `militaryGroundLines`.
  */
-export function militaryImage(props: MilitaryProperties): MilitaryImage | undefined {
+export function militaryImage(props: MilitaryProperties, units?: readonly MilitaryProperties[]): MilitaryImage | undefined {
+    if (props && isGroupName(props.name)) return units ? groupImage(units) : undefined;
     if (!props || !isMilitarySidc(props.name)) return undefined;
     const p = cleanProps(props);
     // Text outside the frame has the configured halo, as on OpenLayers and MapLibre (3 px), unless the
     // display options give one of their own.
     const display = drawOptions(p);
-    const halo = display.textHalo === undefined ? {textHalo: 3, textHaloColor: config.halo} : {};
+    const halo = display.textHalo === undefined ? {textHalo: 3, textHaloColor: haloColor()} : {};
     const r = renderSymbol(p.name, {...display, ...halo, size: config.symbolPx * POINT_SIZES[p.size ?? 'medium'], amplifiers: pictured(p)});
     if (!r.svg || !r.width) return undefined;
     return {svg: r.svg, url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}`, width: r.width, height: r.height, anchor: r.anchor, problems: r.problems};
+}
+
+/**
+ * A bracket's picture (units at one location, `UNITS_AT_LOCATION`) from its units' saved properties, top to
+ * bottom, as the maps draw it; undefined when not stacking (`stackUnits: false`: each unit is drawn alone) or with
+ * no unit this family draws.
+ */
+function groupImage(units: readonly MilitaryProperties[]): MilitaryImage | undefined {
+    if (!config.stackUnits) return undefined;
+    const drawn = units.map(cleanProps).filter((u) => isMilitarySidc(u.name));
+    if (!drawn.length) return undefined;
+    const display = config.display;
+    const halo = display.textHalo === undefined ? {textHalo: 3, textHaloColor: haloColor()} : {};
+    const r = renderSymbolGroup(
+        drawn.map((u) => ({sidc: u.name, amplifiers: pictured(u) ?? {}, ...(u.letterStandard ? {letterStandard: u.letterStandard} : {})})),
+        {...display, ...halo, size: config.symbolPx},
+    );
+    if (!r.svg || !r.width) return undefined;
+    return {svg: r.svg, url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}`, width: r.width, height: r.height, anchor: r.anchor, problems: r.problems};
+}
+
+/**
+ * Saved symbols as a picture library places them: the features to draw, each with the units of its bracket
+ * when it is one (looked up by id among the same features), and without the units a bracket draws. When not
+ * stacking, brackets are left out and their units drawn alone.
+ */
+export function militaryPictures<F extends {readonly id?: string | number; readonly properties?: unknown}>(features: readonly F[]): {feature: F; props: MilitaryProperties; units?: MilitaryProperties[]}[] {
+    const propsOf = (f: F) => (f.properties as {military?: MilitaryProperties} | null | undefined)?.military;
+    const byId = new Map<string, MilitaryProperties>();
+    for (const f of features) {
+        const p = propsOf(f);
+        if (p && f.id !== undefined) byId.set(String(f.id), p);
+    }
+    // Each unit goes to the first bracket that names it (a file could name it in two), and a bracket left with
+    // fewer than two units is not drawn: its units are drawn alone.
+    const inBracket = new Set<string>();
+    const unitsOf = new Map<F, string[]>();
+    for (const f of features) {
+        const p = propsOf(f);
+        if (!p || !isGroupName(p.name) || !config.stackUnits) continue;
+        const ids = (p.members ?? []).filter((m) => byId.has(m) && !inBracket.has(m));
+        if (ids.length < 2) continue;
+        for (const m of ids) inBracket.add(m);
+        unitsOf.set(f, ids);
+    }
+    const out: {feature: F; props: MilitaryProperties; units?: MilitaryProperties[]}[] = [];
+    for (const f of features) {
+        const p = propsOf(f);
+        if (!p) continue;
+        if (isGroupName(p.name)) {
+            const ids = unitsOf.get(f);
+            if (ids) out.push({feature: f, props: p, units: ids.map((m) => byId.get(m)!)});
+            continue;
+        }
+        if (f.id !== undefined && inBracket.has(String(f.id))) continue;
+        out.push({feature: f, props: p});
+    }
+    return out;
 }
 
 /** One line of a symbol's ground amplifiers, in longitude and latitude. */

@@ -26,6 +26,8 @@ export {
     type RegisterIconsOptions,
 } from './extensions.js';
 export {svgBounds, svgIssues} from './svgBounds.js';
+export {renderSymbolGroup, type GroupMember, type RenderedGroup} from './group.js';
+export {symbolElement, svgElement, type SymbolElement} from './element.js';
 export {symbolImageProvider, svgDataUri, type SymbolImage, type SymbolImageRequest} from './provider.js';
 export {
     drawSymbol,

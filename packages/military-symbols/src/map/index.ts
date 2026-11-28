@@ -19,11 +19,15 @@ export {
     militaryGroundLines,
     militaryPointOf,
     militaryImageKey,
+    MILITARY_POINT_LEADER,
+    militaryImageScale,
+    militaryPictures,
     type MilitaryConfig,
     type MilitaryImage,
     type MilitaryGroundLine,
     type MilitaryFeature,
     type MilitaryProperties,
+    UNITS_AT_LOCATION,
 } from './family.js';
 export {svgToGlyph} from './svgToGlyph.js';
 export {extensionsVersion, onExtensionsChange} from '../extensions.js';

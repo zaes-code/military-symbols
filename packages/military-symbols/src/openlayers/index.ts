@@ -7,7 +7,7 @@
  */
 import type OlMap from 'ol/Map.js';
 import {SymbolOpenLayers} from '@zaes/symbology-engine/openlayers';
-import {MILITARY_PAINTER, militaryImageKey, militaryPointOf, type MilitaryCollection, type MilitaryFeature} from '../map/index.js';
+import {MILITARY_PAINTER, militaryImageKey, militaryImageScale, militaryPointOf, type MilitaryCollection, type MilitaryFeature} from '../map/index.js';
 
 export interface MilitaryOpenLayersOptions {
     /** Layer z-index; the editor's overlay goes one above. */
@@ -30,7 +30,7 @@ export class MilitarySymbolsOpenLayers extends SymbolOpenLayers<MilitaryFeature>
             ...options,
             className: options.className ?? 'military-layer',
             rendererName: 'MilitarySymbolsOpenLayers',
-            pointImages: {pointOf: militaryPointOf, imageKey: militaryImageKey} as never,
+            pointImages: {pointOf: militaryPointOf, imageKey: militaryImageKey, scaleAt: militaryImageScale} as never,
         });
     }
 }

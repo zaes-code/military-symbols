@@ -1,6 +1,7 @@
 /**
  * The sample page's map engines, OpenLayers, MapLibre and MapLibre in 3D (terrain, symbols on leader
- * lines), behind one small handle so the page can switch between them. Not published.
+ * lines), behind one small handle so the page can switch between them; an extra engine (`extraTypes.ts`)
+ * returns the same handle. Not published.
  *
  * Both use the OpenStreetMap standard tiles. The OSM Tile Usage Policy permits modest use and requires
  * the attribution to stay visible: never remove or hide the attribution control.
@@ -17,8 +18,13 @@ import 'ol/ol.css';
 import type {MapHost, MilitaryCollection, ViewAdapter} from '@zaes/military-symbols/map';
 import {MilitarySymbolsOpenLayers} from '@zaes/military-symbols/openlayers';
 import {MilitarySymbolsMapLibre} from '@zaes/military-symbols/maplibre';
+import type {DemoEngine} from './extraTypes';
 
-export type EngineName = 'openlayers' | 'maplibre' | 'maplibre3d';
+/** The page's own engines, or an extra engine's id (`extraTypes.ts`). */
+export type EngineName = 'openlayers' | 'maplibre' | 'maplibre3d' | (string & {});
+
+/** The engines the page itself offers. */
+export const OWN_ENGINES: readonly string[] = ['openlayers', 'maplibre', 'maplibre3d'];
 
 /** Where the map is looking, in MapLibre zoom (512-pixel tiles). */
 export interface ViewState {
@@ -34,7 +40,7 @@ export interface EngineHandle {
     viewState(): ViewState;
     zoomIn(): void;
     zoomOut(): void;
-    /** 3D only: tilt by degrees, face north, and stand symbols on leader lines or lay them down. */
+    /** 3D engines only: tilt by degrees, face north, and stand symbols on leader lines or lay them down. */
     tilt?(degrees: number): void;
     resetNorth?(): void;
     setLeaderLines?(on: boolean): void;
@@ -42,15 +48,20 @@ export interface EngineHandle {
     dispose(): void;
     /**
      * Draws another collection on the same map, under the edited one: the simulation's units, which the
-     * editor, undo and saved files never see.
+     * editor, undo and saved files never see. Absent on an engine too slow for thousands of moving
+     * symbols; the Simulation card is disabled there.
      */
-    addCollection(collection: MilitaryCollection): {refresh(): void; dispose(): void};
+    addCollection?(collection: MilitaryCollection): {refresh(): void; dispose(): void};
 }
 
 const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
-export function createEngine(name: EngineName, target: HTMLElement, collection: MilitaryCollection, state: ViewState, leaderLines = true): EngineHandle {
-    return name === 'openlayers' ? openLayersEngine(target, collection, state) : mapLibreEngine(target, collection, state, name === 'maplibre3d', leaderLines);
+export function createEngine(name: EngineName, target: HTMLElement, collection: MilitaryCollection, state: ViewState, leaderLines = true, extras: readonly DemoEngine[] = []): Promise<EngineHandle> {
+    if (name === 'openlayers') return Promise.resolve(openLayersEngine(target, collection, state));
+    if (name === 'maplibre' || name === 'maplibre3d') return Promise.resolve(mapLibreEngine(target, collection, state, name === 'maplibre3d', leaderLines));
+    const extra = extras.find((e) => e.id === name);
+    if (!extra) return Promise.reject(new Error(`${name} is not an engine on this page`));
+    return extra.create(target, collection, state, leaderLines);
 }
 
 function openLayersEngine(target: HTMLElement, collection: MilitaryCollection, state: ViewState): EngineHandle {

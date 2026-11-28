@@ -4,7 +4,7 @@ Every single-point military symbol of **MIL-STD-2525E Change 1**, **2525D**, **2
 and **NATO APP-6(B), (D) and (E)**, drawn from the standards themselves: frames, icons, sector modifiers,
 headquarters, task force, echelon and mobility marks, and every amplifier, in SVG, on a canvas or on a map.
 
-![Four symbols with their amplifiers: friendly and hostile mechanized infantry battalions, a friendly fighter and a friendly tank company](media/military-symbols-board.svg)
+![Friendly and hostile mechanized infantry battalions with their amplifiers, and three support companies at one location in their bracket](media/military-symbols-board.svg)
 
 **[Live sample](https://www.zaes.com/docs/military-symbols/demo/index.html)** ·
 **[Documentation](https://www.zaes.com/docs/military-symbols/)** ·

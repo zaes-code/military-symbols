@@ -113,6 +113,24 @@ export interface SymbolOptions {
     /** Amplifier font family. Default `sans-serif`. */
     readonly font?: string;
     /**
+     * Amplifier text size as a multiple of the standard's, from 0.5 to 2 (outside that, the nearest). The
+     * columns' rows spread or close about the octagon's middle with it. Default 1.
+     */
+    readonly textScale?: number;
+    /**
+     * A rounded box behind each block of amplifier text outside the frame, for reading it over a busy map:
+     * `true` for the background's color (white, black with `darkBackground`) at 0.85 opacity, or its own
+     * color, opacity (0-1) and border, each color one for all or one per standard identity
+     * (`{friend: ..., hostile: ...}`), as `textColor` takes them. Default none.
+     */
+    readonly textBackdrop?: boolean | {readonly color?: IdentityColors; readonly opacity?: number; readonly borderColor?: IdentityColors};
+    /**
+     * Make the picture a square with the anchor at its middle (larger, with empty room), for hosts that
+     * center an image on its location and cannot offset it. Default false: the picture is just large
+     * enough, and `anchor` says where the location is in it.
+     */
+    readonly centerOnAnchor?: boolean;
+    /**
      * The engagement bar's fill. Default the symbol's own fill (5.3.7.15.1); for target designation
      * (5.3.7.15.2) red (255, 0, 0) for a target, white for a non-target.
      */
@@ -169,6 +187,10 @@ const PAD = 6;
 interface Layer {
     readonly svg: string;
     readonly box: readonly [number, number, number, number];
+    /** Amplifier text outside the frame: the block it belongs to, which `textBackdrop` puts one box behind. */
+    readonly backdrop?: string;
+    /** The standard identity a backdrop's colors are chosen for (position 4). */
+    readonly identity?: string;
 }
 
 /**
@@ -216,13 +238,26 @@ export function registerLetterConverter(converter: LetterConverter | undefined):
     refreshExtensions();
 }
 
+/** The amplifier text's size as a multiple of the standard's (`textScale`), kept within 0.5-2. */
+const textScaleOf = (options: SymbolOptions): number => {
+    const k = options.textScale;
+    return typeof k === 'number' && Number.isFinite(k) ? Math.min(2, Math.max(0.5, k)) : 1;
+};
+
 /** The color of a symbol's lines and text where the standard draws them black (5.5 b): white on a dark background. */
 const ink = (options: SymbolOptions): string => (options.darkBackground && !options.monochrome && !options.unfilled ? '#FFFFFF' : '#000000');
 /** A text halo's default: the background's color, against the ink. */
 const halo = (options: SymbolOptions): string => (ink(options) === '#FFFFFF' ? '#000000' : '#ffffff');
 
 /** A string written into an SVG attribute: quotes made single (a CSS font list stays valid), markup dropped. */
-const attrSafe = (v: string): string => v.replace(/"/g, "'").replace(/[<>]/g, '').replace(/&(?![a-zA-Z]+;|#\d+;)/g, '&amp;');
+export const attrSafe = (v: string): string => v.replace(/"/g, "'").replace(/[<>]/g, '').replace(/&(?![a-zA-Z]+;|#\d+;)/g, '&amp;');
+
+/** Every string in an options object made safe to write into the SVG, at any depth. */
+function safeStrings(v: unknown): unknown {
+    if (typeof v === 'string') return attrSafe(v);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+    return Object.fromEntries(Object.entries(v).map(([k, vv]) => [k, safeStrings(vv)]));
+}
 
 /**
  * The options as drawn: every string made safe to write into the SVG, and a size, line weight or speed
@@ -234,8 +269,8 @@ function checkedOptions(given: SymbolOptions, problems: string[]): SymbolOptions
     for (const [k, v] of Object.entries(given)) {
         if (typeof v === 'string') out[k] = attrSafe(v);
         else if (v && typeof v === 'object' && !Array.isArray(v) && k !== 'amplifiers')
-            // Colors per identity ({friend: '#...', ...}).
-            out[k] = Object.fromEntries(Object.entries(v).map(([kk, vv]) => [kk, typeof vv === 'string' ? attrSafe(vv) : vv]));
+            // Colors per identity ({friend: '#...', ...}), and the backdrop's colors, which may be per identity too.
+            out[k] = safeStrings(v);
         else out[k] = v;
     }
     const positive = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
@@ -596,18 +631,23 @@ function amplify(
     const [fx, fy, fw, fh] = frameBox ?? [OCTAGON.x, OCTAGON.y, OCTAGON.width, OCTAGON.height];
     const leftEdge = Math.min(fx, OCTAGON.x) - GAP;
     const rightEdge = Math.max(fx + fw, OCTAGON.x + OCTAGON.width) + GAP;
-    const baseline = (row: number) => OCTAGON.y + (row + 0.5) * ROW + FONT_SIZE * 0.35;
+    // Larger or smaller text spreads or closes its rows about the octagon's middle row.
+    const ts = textScaleOf(options);
+    const size = FONT_SIZE * ts;
+    const baseline = (row: number) => OCTAGON.y + 2.5 * ROW + (row - 2) * ROW * ts + size * 0.35;
 
     const column = (rows: readonly (readonly TextField[])[], side: 'left' | 'right') =>
         rows.forEach((row, i) => {
             const text = rowText(row, values, problems);
             if (!text) return;
             wrote = true;
-            const w = textWidth(text);
+            const w = textWidth(text, size);
             const x = side === 'left' ? leftEdge : rightEdge;
             layers.push({
-                svg: textSvg(x, baseline(i), text, side === 'left' ? 'end' : 'start', style),
-                box: [side === 'left' ? x - w : x, baseline(i) - FONT_SIZE, w, FONT_SIZE * 1.25],
+                svg: textSvg(x, baseline(i), text, side === 'left' ? 'end' : 'start', style, size),
+                box: [side === 'left' ? x - w : x, baseline(i) - size, w, size * 1.25],
+                backdrop: side,
+                identity: sidc.standardIdentity,
             });
         });
     column(layout.left, 'left');
@@ -617,7 +657,7 @@ function amplify(
     // A special C2 headquarters' name, inside the frame (5.3.7.12, figure 14).
     if (values.AA) {
         const text = rowText(['AA'], values, problems);
-        layers.push({svg: textSvg(OCTAGON.cx, OCTAGON.cy + FONT_SIZE * 0.35, text, 'middle', style, FONT_SIZE, false), box: [OCTAGON.cx - textWidth(text) / 2, OCTAGON.cy - FONT_SIZE, textWidth(text), FONT_SIZE * 1.3]});
+        layers.push({svg: textSvg(OCTAGON.cx, OCTAGON.cy + size * 0.35, text, 'middle', style, size, false), box: [OCTAGON.cx - textWidth(text, size) / 2, OCTAGON.cy - size, textWidth(text, size), size * 1.3]});
     }
 
     // Over the frame: C for air and space, then the engagement bar on top of everything (5.3.7.15).
@@ -626,20 +666,21 @@ function amplify(
         const text = rowText(layout.top, values, problems);
         if (text) {
             const b = top - GAP;
-            layers.push({svg: textSvg(OCTAGON.cx, b, text, 'middle', style), box: [OCTAGON.cx - textWidth(text) / 2, b - FONT_SIZE, textWidth(text), FONT_SIZE * 1.25]});
-            top = b - FONT_SIZE;
+            layers.push({svg: textSvg(OCTAGON.cx, b, text, 'middle', style, size), box: [OCTAGON.cx - textWidth(text, size) / 2, b - size, textWidth(text, size), size * 1.25], backdrop: 'top', identity: sidc.standardIdentity});
+            top = b - size;
         }
     }
     if (values.AO) {
         const text = rowText(['AO'], values, problems);
-        const w = Math.max(textWidth(text, FONT_SIZE * 0.85) + 24, 120);
-        const y = top - GAP - ROW;
+        const w = Math.max(textWidth(text, size * 0.85) + 24, 120);
+        const bar = ROW * ts;
+        const y = top - GAP - bar;
         const fill = options.engagementColor ?? (paint.fill === 'none' ? '#ffffff' : paint.fill);
         layers.push({
             svg:
-                `<rect x="${round(OCTAGON.cx - w / 2)}" y="${round(y)}" width="${round(w)}" height="${ROW}" fill="${fill}" stroke="${paint.frameLine}" stroke-width="4"/>` +
-                textSvg(OCTAGON.cx, y + ROW / 2 + FONT_SIZE * 0.3, text, 'middle', {...style, halo: 0}, FONT_SIZE * 0.85),
-            box: [OCTAGON.cx - w / 2, y, w, ROW],
+                `<rect x="${round(OCTAGON.cx - w / 2)}" y="${round(y)}" width="${round(w)}" height="${round(bar)}" fill="${fill}" stroke="${paint.frameLine}" stroke-width="4"/>` +
+                textSvg(OCTAGON.cx, y + bar / 2 + size * 0.3, text, 'middle', {...style, halo: 0}, size * 0.85),
+            box: [OCTAGON.cx - w / 2, y, w, bar],
         });
     }
 
@@ -687,7 +728,7 @@ function amplifyPoint(sidc: NumericSidc, iconBox: readonly [number, number, numb
     const scale = (options.size ?? 50) / OCTAGON.height;
     const textColor = identityColor(options.textColor, sidc.standardIdentity);
     let style: TextStyle = {color: textColor ?? ink(options), font: options.font ?? 'sans-serif', halo: (options.textHalo ?? 0) / scale, haloColor: options.textHaloColor ?? halo(options)};
-    let size = FONT_SIZE;
+    let size = FONT_SIZE * textScaleOf(options);
     // A field the template writes as part of the symbol (Key Terrain's T beside its K) takes the
     // symbol's own text: its color, size and weight, inside the drawing, with no halo.
     const own = template?.inline ? /<text\b([^>]*)>/.exec(iconSvg ?? '')?.[1] : undefined;
@@ -730,7 +771,9 @@ function amplifyPoint(sidc: NumericSidc, iconBox: readonly [number, number, numb
         const anchor = align === 's' ? 'start' : align === 'e' ? 'end' : 'middle';
         const w = (textWidth(text) * size) / FONT_SIZE;
         const x0 = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
-        layers.push({svg: textSvg(x, y, text, anchor, style, size, !own), box: [x0, y - size, w, size * 1.25]});
+        // A field inside the drawing (a pin's letters) is the symbol's to frame: no box behind it.
+        const inside = x0 >= box[0] && x0 + w <= box[0] + box[2] && y - size >= box[1] && y <= box[1] + box[3];
+        layers.push({svg: textSvg(x, y, text, anchor, style, size, !own), box: [x0, y - size, w, size * 1.25], ...(own || inside ? {} : {backdrop: `field:${field}`, identity: sidc.standardIdentity})});
     }
 }
 
@@ -1112,9 +1155,14 @@ function toSvg(layers: Layer[], anchor: {x: number; y: number}, options: SymbolO
     const weight = options.lineWeight !== undefined && options.lineWeight > 0 ? options.lineWeight : 1;
     const pad = PAD + outline + Math.max(0, weight - 1) * 8.5;
     [x0, y0, x1, y1] = [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+    // A square with the anchor at its middle, for hosts that center an image on its point.
+    if (options.centerOnAnchor) {
+        const half = Math.max(anchor.x - x0, x1 - anchor.x, anchor.y - y0, y1 - anchor.y);
+        [x0, y0, x1, y1] = [anchor.x - half, anchor.y - half, anchor.x + half, anchor.y + half];
+    }
     const width = round((x1 - x0) * scale);
     const height = round((y1 - y0) * scale);
-    let body = layers.map((l) => l.svg).join('');
+    let body = backdrops(layers, options) + layers.map((l) => l.svg).join('');
     // Every text halo under every text: rows sit closer than a halo reaches, so a halo drawn after the row
     // above it would cover that row's lower edge. They go where the first one was, above the frame and icon.
     const halos = body.includes('data-text-halo') ? (body.match(TEXT_HALO) ?? []) : [];
@@ -1148,6 +1196,41 @@ function toSvg(layers: Layer[], anchor: {x: number; y: number}, options: SymbolO
 
 const TEXT_HALO = /<text [^>]*data-text-halo="true"[^>]*>[^<]*<\/text>/g;
 
+/** Room round amplifier text inside its backdrop, and the backdrop's corner radius, in part units. */
+const BACKDROP_PAD = 8;
+const BACKDROP_RADIUS = 8;
+
+/**
+ * `textBackdrop`: one rounded box behind each block of amplifier text outside the frame (a column, the
+ * text over the frame, a control measure's field), under everything else drawn.
+ */
+function backdrops(layers: readonly Layer[], options: SymbolOptions): string {
+    const b = options.textBackdrop;
+    if (!b) return '';
+    const look = b === true ? {} : b;
+    const blocks = new Map<string, [number, number, number, number]>();
+    let identity = '';
+    for (const l of layers) {
+        if (!l.backdrop) continue;
+        identity ||= l.identity ?? '';
+        const [x, y, w, h] = l.box;
+        const known = blocks.get(l.backdrop);
+        blocks.set(l.backdrop, known ? [Math.min(known[0], x), Math.min(known[1], y), Math.max(known[2], x + w), Math.max(known[3], y + h)] : [x, y, x + w, y + h]);
+    }
+    const fill = identityColor(look.color, identity) ?? halo(options);
+    const opacity = look.opacity !== undefined && Number.isFinite(look.opacity) ? Math.min(1, Math.max(0, look.opacity)) : 0.85;
+    const border = identityColor(look.borderColor, identity);
+    const stroke = border ? ` stroke="${border}" stroke-width="3"` : '';
+    let out = '';
+    for (const [x0, y0, x1, y1] of blocks.values()) {
+        // A path with arc corners, not a rect's rx, which the canvas and map readers do not take.
+        const [l, t, r, btm, k] = [round(x0 - BACKDROP_PAD), round(y0 - BACKDROP_PAD), round(x1 + BACKDROP_PAD), round(y1 + BACKDROP_PAD), BACKDROP_RADIUS];
+        const d = `M${l + k} ${t}H${r - k}A${k} ${k} 0 0 1 ${r} ${t + k}V${btm - k}A${k} ${k} 0 0 1 ${r - k} ${btm}H${l + k}A${k} ${k} 0 0 1 ${l} ${btm - k}V${t + k}A${k} ${k} 0 0 1 ${l + k} ${t}Z`;
+        out += `<path d="${d}" fill="${fill}"${opacity !== 1 ? ` fill-opacity="${opacity}"` : ''}${stroke} data-text-backdrop="true"/>`;
+    }
+    return out;
+}
+
 /** The same drawing with its own paint removed, so a halo group's stroke applies. */
 function stripPaint(svg: string): string {
     return svg.replace(/ (fill|stroke|fill-opacity|stroke-width)="[^"]*"/g, '').replace(/<text /g, '<text fill="none" ');
@@ -1170,7 +1253,7 @@ function invalidSymbol(problems: string[], options: SymbolOptions): RenderedSymb
         {svg: recolorFrame(frame[4], fill, 1, line), box: [frame[0], frame[1], frame[2], frame[3]]},
         iconLayer(mark, line),
     ];
-    return {...toSvg(layers, {x: OCTAGON.cx, y: OCTAGON.cy}, {size: options.size, outlineWidth: options.outlineWidth, outlineColor: options.outlineColor}, problems), invalid: true};
+    return {...toSvg(layers, {x: OCTAGON.cx, y: OCTAGON.cy}, {size: options.size, outlineWidth: options.outlineWidth, outlineColor: options.outlineColor, centerOnAnchor: options.centerOnAnchor}, problems), invalid: true};
 }
 
 function empty(problems: string[]): RenderedSymbol {

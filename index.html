@@ -32,8 +32,15 @@
                     <h1>Military Symbols</h1>
                     <p>MIL-STD-2525B, C, D and E and APP-6(B) single-point symbols, drawn from the standards.</p>
                 </div>
-                <button id="open-gallery" class="ghost gallery-button" title="Every symbol of a standard">Gallery</button>
             </header>
+
+            <div class="segmented tabs" role="tablist" aria-label="Panel">
+                <button type="button" role="tab" id="tab-build" data-pane="pane-build" aria-selected="true">Build</button>
+                <button type="button" role="tab" id="tab-examples" data-pane="pane-examples" aria-selected="false">Examples</button>
+                <button type="button" role="tab" id="tab-performance" data-pane="pane-performance" aria-selected="false">Performance</button>
+            </div>
+
+            <div id="pane-build" role="tabpanel" aria-labelledby="tab-build" class="tab-pane">
 
             <section class="card" id="builder">
                 <div class="card-head stacked">
@@ -83,10 +90,13 @@
                     </div>
                 </div>
 
-                <label class="field search">
-                    <span>Entity</span>
-                    <input id="search" type="search" placeholder="Search by name or code" />
-                </label>
+                <div class="entity-head">
+                    <label class="field search">
+                        <span>Entity</span>
+                        <input id="search" type="search" placeholder="Search by name or code" />
+                    </label>
+                    <button type="button" id="open-gallery" class="browse" title="Every symbol of a standard, as pictures">Browse all</button>
+                </div>
                 <select id="entity" class="entity" size="6" aria-label="Entity"></select>
 
                 <div id="sector-fields" class="grid">
@@ -94,11 +104,49 @@
                     <label class="field"><span>Sector 2 modifier</span><select id="sector2"></select></label>
                 </div>
 
-                <button id="place" class="primary wide">Place on the map</button>
-            </section>
+                <details class="advanced">
+                    <summary>More options</summary>
+                    <label class="field code-size" title="registerIcons with style.iconScale: this symbol at its own icon size, in place of the Settings' Icon size"><span>This symbol's icon size</span>
+                        <select id="code-size">
+                            <option value="">As in Settings</option>
+                            <option value="1">Standard</option>
+                            <option value="1.25">1.25x</option>
+                            <option value="1.5">1.5x</option>
+                            <option value="1.75">1.75x</option>
+                            <option value="2">2x</option>
+                            <option value="fit">Largest that fits</option>
+                        </select>
+                        <small id="code-size-note"></small>
+                    </label>
+                    <ul id="code-sizes" class="code-sizes"></ul>
+                </details>
 
-            <details class="card" id="simulation">
-                <summary><h2>Simulation</h2></summary>
+                <button id="place" class="primary wide">Place on the map</button>
+                <p id="place-hint" class="place-hint" role="status"></p>
+            </section>
+            </div>
+
+            <div id="pane-examples" role="tabpanel" aria-labelledby="tab-examples" class="tab-pane" hidden>
+            <section class="card" id="custom">
+                <h2>Extending the library</h2>
+                <p class="card-note">Your own icons, field placement, marks and colors, beside the standard's. Click a house icon to load it into the builder.</p>
+                <div id="custom-icons" class="custom-icons"></div>
+                <div class="toggles">
+                    <label class="toggle described"><input id="custom-icons-on" type="checkbox" checked /> <span>House icons<small>Three icons with codes the standard does not define (registerIcons)</small></span></label>
+                    <label class="toggle described"><input id="custom-layout" type="checkbox" /> <span>House layout<small>Land units write T, M and W left, AP, H and G right (registerLayout)</small></span></label>
+                    <label class="toggle described"><input id="custom-readiness" type="checkbox" /> <span>Readiness dot<small>A green dot at the upper right of every land unit (registerDecorator)</small></span></label>
+                    <label class="toggle described"><input id="custom-colors" type="checkbox" /> <span>House colors for all<small>Darker lines and a light fill per identity, lines a third heavier</small></span></label>
+                </div>
+            </section>
+            <section class="card" id="group-card">
+                <h2>Units at one location</h2>
+                <p class="card-note">Several units at one place, one above another in a bracket; the line from its middle ends at the location (MIL-STD-2525E 5.3.13, APP-6(E) Figure 1-11). The builder's symbol is the first.</p>
+                <div id="group-preview" class="group-preview"></div>
+            </section>
+            </div>
+            <div id="pane-performance" role="tabpanel" aria-labelledby="tab-performance" class="tab-pane" hidden>
+            <section class="card" id="simulation">
+                <h2>Moving units</h2>
                 <p class="card-note">Units moving around the training area, in a layer of their own under your symbols: not editable, not undone, not saved. Shows how each map copes with many moving symbols.</p>
                 <label class="field"><span>Units <output id="sim-count-value">5,000</output></span><input id="sim-count" type="range" min="100" max="30000" step="100" value="5000" /></label>
                 <div class="grid">
@@ -113,44 +161,43 @@
                     <button type="button" id="sim-start" class="primary sim-start">Start</button>
                 </div>
                 <p id="sim-stats" class="sim-stats" aria-live="polite"></p>
-            </details>
-
-            <details class="card" id="custom" open>
-                <summary><h2>Custom symbols</h2></summary>
-                <p class="card-note">Your own icons, field placement, marks and colors, beside the standard's. The house icons keep their own colors among doctrinal ones. Click one to load it into the builder.</p>
-                <div id="custom-icons" class="custom-icons"></div>
-                <div class="toggles">
-                    <label class="toggle" title="registerIcons: three icons with codes the standard does not define"><input id="custom-icons-on" type="checkbox" checked /> House icons</label>
-                    <label class="toggle" title="registerLayout: land units write T, M and W left, AP, H and G right"><input id="custom-layout" type="checkbox" /> House layout</label>
-                    <label class="toggle" title="registerDecorator: a green dot at the upper right of every land unit"><input id="custom-readiness" type="checkbox" /> Readiness dot</label>
-                    <label class="toggle" title="The house icons' colors on every symbol: darker lines and a light fill per identity, lines a third heavier"><input id="custom-colors" type="checkbox" /> House colors for all</label>
-                </div>
-                <h3 class="section">Icon size for the built symbol</h3>
-                <label class="field code-size" title="registerIcons with style.iconScale: the builder's symbol at its own icon size, in place of the Display card's Icon size"><span>Size</span>
-                    <select id="code-size">
-                        <option value="">Display setting</option>
-                        <option value="1">Standard</option>
-                        <option value="1.25">1.25x</option>
-                        <option value="1.5">1.5x</option>
-                        <option value="1.75">1.75x</option>
-                        <option value="2">2x</option>
-                        <option value="fit">Largest that fits</option>
-                    </select>
-                    <small id="code-size-note"></small>
-                </label>
-                <ul id="code-sizes" class="code-sizes"></ul>
-            </details>
+            </section>
+            </div>
         </aside>
         <main>
             <div id="map"></div>
             <div class="toolbar" role="toolbar" aria-label="Map">
-                <button id="undo" title="Undo" aria-label="Undo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4" /></svg></button>
-                <button id="redo" title="Redo" aria-label="Redo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h4" /></svg></button>
+                <div class="tool-group" role="group" aria-label="File">
+                    <span class="tool-label">File</span>
+                    <label class="file" title="Open a GeoJSON file"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V8m0 0-4 4m4-4 4 4M5 5h14" /></svg>Open<input id="open" type="file" accept=".geojson,.json,application/geo+json" /></label>
+                    <button id="save" title="Save as GeoJSON"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" /></svg>Save</button>
+                    <button id="clear" title="Remove every symbol from the map (undo brings them back)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>Clear</button>
+                </div>
                 <span class="sep"></span>
-                <button id="save" title="Save as GeoJSON"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" /></svg>Save</button>
-                <label class="file" title="Open a GeoJSON file"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V8m0 0-4 4m4-4 4 4M5 5h14" /></svg>Open<input id="open" type="file" accept=".geojson,.json,application/geo+json" /></label>
+                <div class="tool-group" role="group" aria-label="Edit">
+                    <span class="tool-label">Edit</span>
+                    <button id="undo" title="Undo" aria-label="Undo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4" /></svg></button>
+                    <button id="redo" title="Redo" aria-label="Redo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h4" /></svg></button>
+                </div>
                 <span class="sep"></span>
-                <button id="clear" title="Remove every symbol from the map (undo brings them back)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>Clear</button>
+                <div class="tool-group" role="group" aria-label="View">
+                    <span class="tool-label">View</span>
+                    <div id="engine-switch" class="segmented engine-switch" role="radiogroup" aria-label="Map engine"></div>
+                    <select id="engine" aria-label="Map engine" hidden>
+                        <option value="openlayers">OpenLayers</option>
+                        <option value="maplibre">MapLibre</option>
+                        <option value="maplibre3d">MapLibre 3D</option>
+                    </select>
+                </div>
+            </div>
+            <div id="welcome" class="welcome" role="note" hidden>
+                <strong>Start here</strong>
+                <ol>
+                    <li>Build a symbol on the left, or pick one with <em>Browse all</em>.</li>
+                    <li>Press <em>Place on the map</em>, then click the map.</li>
+                    <li>Click a symbol to select it; <em>Edit</em> (or a double-click) opens its amplifiers beside the map.</li>
+                </ol>
+                <button type="button" id="welcome-close" class="primary">Got it</button>
             </div>
             <div id="selection" class="selection" hidden>
                 <div id="selection-preview" class="selection-preview"></div>
@@ -211,42 +258,20 @@
                     <button value="cancel" class="ghost close" aria-label="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
                 </div>
                 <div class="dialog-body">
-                    <details class="card pane" id="appearance" open>
-                        <summary><h2>Appearance</h2></summary>
-                        <label class="field"><span>Theme</span>
-                            <select id="theme">
-                                <option value="system">Follow the system</option>
-                                <option value="light">Light</option>
-                                <option value="dark">Dark</option>
-                            </select>
-                        </label>
-                    </details>
-                    <details class="card pane" id="map-card">
-                        <summary><h2>Map</h2></summary>
-                        <label class="field"><span>Map engine</span>
-                            <select id="engine">
-                                <option value="openlayers">OpenLayers</option>
-                                <option value="maplibre">MapLibre</option>
-                                <option value="maplibre3d">MapLibre 3D</option>
-                            </select>
-                        </label>
+                    <details class="card pane" id="symbols-pane" open>
+                        <summary><h2>Symbols</h2></summary>
+                        <p class="card-note">How every symbol is drawn, on the map, in the builder and in the gallery.</p>
                         <label class="field"><span>Symbol size <output id="size-value">40 px</output></span><input id="size" type="range" min="20" max="80" value="40" /></label>
-                        <div class="toggles">
-                            <label class="toggle" title="Amplifier text and graphics beside every symbol"><input id="show-amplifiers" type="checkbox" checked /> Amplifiers</label>
-                            <label class="toggle" title="MapLibre 3D: each symbol upright on a line to its location"><input id="leader-lines" type="checkbox" checked /> Leader lines (3D)</label>
-                        </div>
-                    </details>
-
-                    <details class="card pane" id="display">
-                        <summary><h2>Display</h2></summary>
-                        <p class="card-note">How every symbol is drawn: the display options, on the map, the builder and the gallery.</p>
-                        <h3 class="section">Drawing</h3>
                         <div class="grid">
-                            <label class="field" title="Table XV: the fills' light, medium or dark range"><span>Symbol colors</span>
-                                <select id="color-mode">
-                                    <option value="light">Light</option>
-                                    <option value="medium">Medium</option>
-                                    <option value="dark">Dark</option>
+                            <label class="field" title="Symbols keep their size down to this map scale; zoomed out further they shrink, to half size at four times it and never below half"><span>Shrink symbols beyond</span>
+                                <select id="full-size-scale">
+                                    <option value="0">Not specified</option>
+                                    <option value="25000">1:25,000</option>
+                                    <option value="50000">1:50,000</option>
+                                    <option value="100000">1:100,000</option>
+                                    <option value="250000">1:250,000</option>
+                                    <option value="500000">1:500,000</option>
+                                    <option value="1000000">1:1,000,000</option>
                                 </select>
                             </label>
                             <label class="field" title="MIL-STD-2525E 5.3.1.2: main icons may be enlarged within the bounding octagon when one or no modifiers are shown"><span>Icon size</span>
@@ -266,15 +291,62 @@
                                     <option value="0.5">1/2</option>
                                 </select>
                             </label>
+                            <label class="field" title="Table XV: the fills' light, medium or dark range"><span>Symbol colors</span>
+                                <select id="color-mode">
+                                    <option value="light">Light</option>
+                                    <option value="medium">Medium</option>
+                                    <option value="dark">Dark</option>
+                                </select>
+                            </label>
+                            <label class="field" title="Amplifier text from half to twice the standard size (textScale)"><span>Text size</span>
+                                <select id="text-scale">
+                                    <option value="1">Standard</option>
+                                    <option value="0.75">Smaller</option>
+                                    <option value="1.25">Larger</option>
+                                    <option value="1.5">Largest</option>
+                                </select>
+                            </label>
                         </div>
-                        <h3 class="section">Show</h3>
+                        <button type="button" class="link reset" data-reset="symbols-pane">Reset</button>
+                    </details>
+
+                    <details class="card pane" id="show-pane" open>
+                        <summary><h2>Show</h2></summary>
                         <div class="toggles">
                             <label class="toggle"><input id="show-frame" type="checkbox" checked /> Frame</label>
                             <label class="toggle"><input id="show-fill" type="checkbox" checked /> Fill</label>
                             <label class="toggle"><input id="show-icon" type="checkbox" checked /> Icon</label>
+                            <label class="toggle" title="Amplifier text and graphics beside every symbol"><input id="show-amplifiers" type="checkbox" checked /> Amplifiers</label>
+                            <label class="toggle" title="A box behind amplifier text, for reading it over the map (textBackdrop)"><input id="text-backdrop" type="checkbox" /> Text boxes</label>
                             <label class="toggle"><input id="unfilled" type="checkbox" /> Unfilled</label>
                             <label class="toggle"><input id="bars" type="checkbox" /> Condition bars</label>
+                            <label class="toggle" title="Units at one location drawn one above another in a bracket (MIL-STD-2525E 5.3.13); off, each stands alone at its location"><input id="stack-units" type="checkbox" checked /> Stack units</label>
                         </div>
+                        <h3 class="section">Amplifier text</h3>
+                        <div class="grid">
+                            <div class="field color-choice" title="textColor: the amplifier text. Standard is black (white on a dark background)"><span>Text color</span>
+                                <div class="color-row"><select id="text-color-mode" aria-label="Text color"><option value="standard">Standard</option><option value="custom">Custom</option></select><input id="text-color" type="color" aria-label="Text color, custom" value="#1d4ed8" /></div>
+                            </div>
+                            <div class="field color-choice" title="textHaloColor: the halo round amplifier text"><span>Halo color</span>
+                                <div class="color-row"><select id="halo-color-mode" aria-label="Halo color"><option value="standard">Standard</option><option value="custom">Custom</option></select><input id="halo-color" type="color" aria-label="Halo color, custom" value="#fff7d6" /></div>
+                            </div>
+                            <div class="field color-choice" title="textBackdrop.color: the box behind amplifier text (Text boxes). Standard is the background color"><span>Box color</span>
+                                <div class="color-row"><select id="box-color-mode" aria-label="Box color"><option value="standard">Standard</option><option value="custom">Custom</option></select><input id="box-color" type="color" aria-label="Box color, custom" value="#fffbe6" /></div>
+                            </div>
+                            <div class="field color-choice" title="textBackdrop.borderColor: a line round the box"><span>Box border</span>
+                                <div class="color-row"><select id="box-border-mode" aria-label="Box border"><option value="standard">None</option><option value="custom">Custom</option></select><input id="box-border" type="color" aria-label="Box border, custom" value="#334155" /></div>
+                            </div>
+                            <label class="field" title="textBackdrop.opacity"><span>Box opacity <output id="box-opacity-value">85%</output></span><input id="box-opacity" type="range" min="0" max="100" value="85" /></label>
+                        </div>
+                        <button type="button" class="link reset" data-reset="show-pane">Reset</button>
+                    </details>
+
+                    <details class="card pane" id="three-d-pane">
+                        <summary><h2>3D</h2></summary>
+                        <div class="toggles">
+                            <label class="toggle" title="3D engines: each symbol upright on a line to its location"><input id="leader-lines" type="checkbox" checked /> Leader lines</label>
+                        </div>
+                        <button type="button" class="link reset" data-reset="three-d-pane">Reset</button>
                     </details>
 
                     <details class="card pane" id="editing">
@@ -300,13 +372,25 @@
                             <label class="swatch" title="The size handle (resizeHandleColor)"><input id="handle-resize-color" type="color" value="#ff8c00" /><span>Size</span></label>
                             <label class="swatch" title="The scope center's ring and cross (handles.anchor)"><input id="handle-center-color" type="color" value="#ff8c00" /><span>Center</span></label>
                         </div>
-                        <button type="button" id="handle-reset" class="link">Reset handles</button>
+                        <button type="button" id="handle-reset" class="link reset">Reset</button>
+                    </details>
+
+                    <details class="card pane" id="appearance">
+                        <summary><h2>Appearance</h2></summary>
+                        <label class="field"><span>Theme</span>
+                            <select id="theme">
+                                <option value="system">Follow the system</option>
+                                <option value="light">Light</option>
+                                <option value="dark">Dark</option>
+                            </select>
+                        </label>
+                        <button type="button" class="link reset" data-reset="appearance">Reset</button>
                     </details>
                 </div>
             </form>
         </dialog>
 
-        <dialog id="edit-dialog" aria-labelledby="selected-name">
+        <dialog id="edit-dialog" class="side-panel" aria-labelledby="selected-name">
             <form method="dialog" class="dialog">
                 <div class="dialog-head">
                     <div id="selected-preview" class="selection-preview"></div>

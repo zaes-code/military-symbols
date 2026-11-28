@@ -87,6 +87,13 @@ describe('Leaflet', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const ms = leafletMilitarySymbols(L as any);
 
+    it('lays out a bracket of units as one marker', () => {
+        const units = ['161100', '161300'].map((entity, i) => ({...feature(`1303100015${entity}00000000000000`), id: `u${i}`}));
+        const bracket = {...feature('units-at-location', {members: ['u0', 'u1']}), id: 'b'};
+        const group = ms.layer([bracket, ...units]) as unknown as {layers: Layer[]};
+        expect(group.layers.filter((l) => l.kind === 'marker')).toHaveLength(1);
+    });
+
     it('anchors an icon where the standard puts the position', () => {
         const r = renderSymbol(HQ, {size: 40});
         const icon = ms.icon(HQ) as unknown as Layer;
@@ -105,5 +112,39 @@ describe('Leaflet', () => {
         expect([lat, lon].map((v) => Math.round(v * 1e6) / 1e6)).toEqual([35.2, -116.7]);
         expect((line.b as {dashArray: string}).dashArray).toBe('2 4');
         expect(group.layers[1].a).toEqual([35.3, -116.6]);
+    });
+});
+
+describe('units at one location in picture libraries', () => {
+    afterEach(() => configureMilitarySymbols({stackUnits: true}));
+    const units = ['161100', '161300', '163600'].map((entity, i) => ({...feature(`1303100015${entity}00000000000000`, {amplifiers: {T: `CO ${i}`}}), id: `u${i}`}));
+    const bracket = {...feature('units-at-location', {members: ['u0', 'u1', 'u2']}), id: 'b'};
+    const file = [bracket, ...units];
+
+    it('draws a bracket as one picture of its units, and not each unit again', () => {
+        const graphics = militaryGraphics(file);
+        const points = graphics.filter((g) => g.geometry.type === 'point');
+        expect(points).toHaveLength(1);
+        expect(points[0]!.attributes!.military).toMatchObject({name: 'units-at-location'});
+        // Three units, one above another: much taller than one.
+        const one = militaryPictureMarker(units[0]!.properties.military)!;
+        expect((points[0]!.symbol as {height: number}).height).toBeGreaterThan(one.height * 2.5);
+    });
+
+    it('draws each unit alone when not stacking', () => {
+        configureMilitarySymbols({stackUnits: false});
+        expect(militaryGraphics(file).filter((g) => g.geometry.type === 'point')).toHaveLength(3);
+    });
+
+    it('gives a unit named by two brackets to the first only', () => {
+        const second = {...feature('units-at-location', {members: ['u0', 'u1']}), id: 'b2'};
+        const points = militaryGraphics([bracket, second, ...units]).filter((g) => g.geometry.type === 'point');
+        // The first takes all three; the second is left with none, so it is not drawn and no unit is drawn twice.
+        expect(points).toHaveLength(1);
+    });
+
+    it('draws units alone when their bracket names fewer than two of them', () => {
+        const lone = {...bracket, properties: {military: {name: 'units-at-location', members: ['u0', 'gone']}}};
+        expect(militaryGraphics([lone, ...units]).filter((g) => g.geometry.type === 'point')).toHaveLength(3);
     });
 });

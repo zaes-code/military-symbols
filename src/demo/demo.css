@@ -1073,3 +1073,212 @@ dialog.settings .dialog-body {
 dialog.settings .pane {
     box-shadow: none;
 }
+
+/* ── panel tabs: Build, Examples, Performance ──────────────────────────────────────── */
+
+.segmented.tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    flex: none;
+}
+.segmented.tabs button {
+    padding: 6px 0;
+    font-size: 12.5px;
+}
+.segmented button[aria-selected='true'] {
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+}
+.tab-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.tab-pane[hidden] {
+    display: none;
+}
+
+/* The entity search with Browse all beside it. */
+.entity-head {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+}
+.entity-head .field {
+    flex: 1;
+    min-width: 0;
+}
+button.browse {
+    flex: none;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    font-weight: 550;
+}
+
+/* The builder's less used options, folded. */
+details.advanced > summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 550;
+}
+details.advanced[open] > summary {
+    margin-bottom: 8px;
+}
+.place-hint {
+    margin: -2px 0 0;
+    font-size: 12px;
+    color: var(--accent);
+    text-align: center;
+}
+.place-hint:empty {
+    display: none;
+}
+
+/* A toggle with a line saying what it does. */
+.toggles:has(.described) {
+    grid-template-columns: 1fr;
+}
+.toggle.described {
+    align-items: flex-start;
+}
+.toggle.described > span {
+    display: flex;
+    flex-direction: column;
+    font-weight: 550;
+}
+.toggle.described small {
+    font-weight: 400;
+    color: var(--muted);
+    font-size: 11.5px;
+}
+.group-preview {
+    display: grid;
+    place-items: center;
+    padding: 12px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid var(--line);
+    min-height: 80px;
+}
+
+/* ── the map toolbar: File, Edit, View ─────────────────────────────────────────────── */
+
+.tool-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+.tool-label {
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--faint);
+    padding: 0 4px 0 6px;
+}
+.toolbar .segmented.engine-switch {
+    padding: 2px;
+}
+.toolbar .segmented.engine-switch button {
+    height: 26px;
+    padding: 0 10px;
+    font-size: 12px;
+}
+
+/* ── the first visit's note ────────────────────────────────────────────────────────── */
+
+.welcome {
+    position: absolute;
+    top: 70px;
+    left: 14px;
+    width: min(340px, calc(100% - 28px));
+    padding: 14px 16px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--float);
+    z-index: 3;
+}
+.welcome[hidden] {
+    display: none;
+}
+.welcome ol {
+    margin: 8px 0 12px;
+    padding-left: 18px;
+    color: var(--muted);
+}
+.welcome li + li {
+    margin-top: 4px;
+}
+.welcome em {
+    font-style: normal;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+/* ── the edit panel: beside the map, not over it ───────────────────────────────────── */
+
+dialog.side-panel {
+    position: fixed;
+    inset: 12px 12px 12px auto;
+    margin: 0;
+    width: min(420px, calc(100vw - 24px));
+    max-height: none;
+    height: auto;
+    translate: none;
+    z-index: 5;
+}
+dialog.side-panel .dialog {
+    height: 100%;
+    max-height: calc(100vh - 24px);
+}
+dialog.side-panel .dialog-head {
+    cursor: default;
+}
+@media (max-width: 760px) {
+    dialog.side-panel {
+        inset: auto 8px 8px 8px;
+        width: auto;
+        max-height: 70vh;
+    }
+}
+
+/* Settings: each section's Reset at its foot. */
+dialog.settings button.link.reset {
+    display: block;
+    margin-top: 12px;
+}
+/* The map's right-hand buttons step aside for the open edit panel. */
+@media (min-width: 761px) {
+    body:has(dialog.side-panel[open]) #settings-bar,
+    body:has(dialog.side-panel[open]) #zoom {
+        right: calc(min(420px, 100vw - 24px) + 26px);
+    }
+}
+
+/* A color that is the standard's unless set apart: the choice, then (when Custom) the color. The general
+   input and select rules are more specific than a class and an element, so these name the field too. */
+.color-choice .color-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+.color-choice .color-row select {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+}
+.color-choice .color-row input[type='color'] {
+    flex: none;
+    width: 36px;
+    height: 32px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--field);
+    cursor: pointer;
+}

@@ -4,7 +4,7 @@ MIL-STD-2525E, 2525D, 2525C and 2525B, and APP-6, single-point military symbols,
 standards: frames, icons, sector modifiers and amplifiers for every symbol set, including the
 point control measures.
 
-![Four symbols with their amplifiers: friendly and hostile mechanized infantry battalions, a friendly fighter and a friendly tank company](https://www.zaes.com/img/military-symbols/military-symbols-board.svg)
+![Friendly and hostile mechanized infantry battalions with their amplifiers, and three support companies at one location in their bracket](https://www.zaes.com/img/military-symbols/military-symbols-board.svg)
 
 **[Documentation](https://www.zaes.com/docs/military-symbols/)**
 

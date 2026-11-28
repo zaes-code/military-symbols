@@ -14,8 +14,89 @@ the npm publish dates — when a version actually became installable.
 
 ## [Unreleased]
 
+### Changed
+
+- **The npm page links to the source, the documentation and the issue tracker** (`repository`, `homepage`, `bugs`).
+- **Moving symbols on the maps cost less.** Each symbol's image key is made once and kept while it only moves,
+  the amplifiers measured on the ground are looked for before the symbol's location is projected, and a move does no
+  bracket bookkeeping when there are no units at one location. With 30,000 units moving on MapLibre, frame rates
+  while moving rose about 12% and the main thread's work per update fell by about a third, the most with
+  the next `@zaes/symbology-engine` release, which sends a moved symbol to MapLibre as its position alone.
+
+## [0.8.0] — 2026-11-23
+
+Units at one location, amplifier text you can size, box and color, symbols that shrink as the map zooms out, and
+label columns that line up on the maps. Needs `@zaes/symbology-engine` and `@zaes/symbology-editor` 0.7.0.
+
+### Added
+
+- **`textScale`**: amplifier text from half to twice the standard size; the columns' rows spread or close with it.
+- **`textBackdrop`**: a rounded box behind each block of amplifier text outside the frame (white at 0.85 opacity by
+  default, black on a dark background, or a color, opacity and border of your own), for text over a busy map.
+- **`textBackdrop` colors per identity**: its `color` and `borderColor` take one color or one per standard identity, as
+  `textColor` does; `opacity` is kept within 0-1. Every color given in the options, however deep, is written safely.
+- **Leaflet and ArcGIS draw units at one location in their bracket**: the `layer` and `militaryGraphics` helpers
+  draw a bracket as one picture of its units (looked up by id in the same features) and not each unit again;
+  `icon`, `militaryPictureMarker` and `militaryImage` take a bracket's units. With `stackUnits: false` each unit is
+  drawn alone.
+- **`stackUnits`** in `configureMilitarySymbols` (default true): `false` draws each unit of a bracket alone at its
+  location and no bracket; the groups are kept, so `true` stacks them again.
+- **`centerOnAnchor`**: the picture as a square with the anchor at its middle, for hosts that center an image on its
+  location and cannot offset it.
+- **`renderSymbolGroup(codes, options)`**: units at one location (MIL-STD-2525E 5.3.13, APP-6(E) Figure 1-11), one
+  above another in a bracket, with a line from the bracket's middle to the location. A unit may carry amplifiers of
+  its own.
+- **Units at one location on the maps**: `MilitaryCollection.groupAtLocation(ids)` brackets symbols at the first
+  one's location (a symbol named `UNITS_AT_LOCATION` whose `members` are their ids). Each unit stays a symbol of its
+  own, picked, edited and saved alone and drawn in its place in the bracket; the bracket is picked by its line.
+  Dragging the bracket moves its units; dragging a unit takes it out (a bracket left with one unit goes); removing
+  the bracket removes its units, and `ungroup(id)` leaves them. The editor gives a bracket and its units no direction
+  or size handle; a selected unit shows its location handle over its center, a reticle (a bullseye), and dragging it
+  takes the unit out too, on flat maps and on leader lines (3D: MapLibre and Cesium), where the group stands on one
+  line and the bracket is picked by its location's dot.
+  Needs `@zaes/symbology-engine` with the painter's `drawnOffset`.
+- **`symbolElement(code, options)`** and **`svgElement(svg)`**: a symbol as an `<svg>` element, for pages that place
+  elements rather than markup.
 ### Fixed
 
+- **The maps take `textHaloColor`.** MapLibre, OpenLayers and Cesium drew the text halo in the configured `halo`
+  whatever the display options said; a `textHaloColor` given there is now the halo's color on the maps too, as in the
+  SVG, Leaflet and ArcGIS (`halo` stays the default).
+- **Amplifier columns line up on the maps.** Each line was placed by its estimated center, so the left column's
+  right edge and the right column's left edge were ragged by a few pixels (up to 7 px measured); they now meet one
+  edge as in the SVG (within the letters' own side bearings). MapLibre, OpenLayers and Cesium alike.
+- **`fullSizeScale` shrinks symbols on MapLibre and OpenLayers.** Both draw each symbol as one image, which
+  kept its size at every zoom; past the scale it now shrinks as documented (half at four times it, never below
+  half), on leader lines too. A scale closer than 1:5,000 is taken as 1:5,000 (the images are painted at about 1:3,780,
+  where a closer scale shrank them twice). Needs `@zaes/symbology-engine` with point image `scaleAt`.
+
+## [0.7.0] — 2026-11-20
+
+Dashed leader lines in 3D, and drawings brought closer to the standards' plates.
+
+### Changed
+
+- **Leader lines in 3D are dashed** (`MILITARY_POINT_LEADER` in `/map`, the look `MilitarySymbolsMapLibre`'s
+  `pointLeaders: true` draws), and run from the symbol's frame down to its location for every symbol. A symbol
+  whose amplifiers or headquarters staff reached the line's length showed only the dot.
+- **Requires `@zaes/symbology-engine` and `@zaes/symbology-editor` 0.6.0** (leader dashes; a symbol on a leader
+  line, a headquarters' frame included, is picked anywhere it is drawn).
+
+### Fixed
+
+- **2525B installations draw the installation indicator** whatever position 11 holds, as the standard's plates
+  draw every installation; it was drawn only with H there.
+- **2525D's Commercial family** (20 120300, 120301, 120302, 120306) draws the factory's outline as a line, as
+  2525E does, so it is as dark on the map as in the SVG.
+- **Chemical Agent** (40 150101) is drawn from its plate: a lighter outline and a smaller C.
+- **37 text icons and modifiers are set at their plates' size**: Cyber, Insider, NGO, the set-27 activities
+  (Security, Close Protection, Designated Marksman...), the rank modifiers, Theater, Army and Corps, Combat
+  Search and Rescue, Fire Direction Center, Dog and others were 8-22% larger than the standard prints them
+  (Insider smaller).
+- **Set-25 point lettering follows the plates**: regular where the plates set it regular (most points; Pull-Up
+  Point, Base Defense Zone and Key Terrain stay bold), and the pins' letters (checkpoints, supply and
+  collection points, decontamination points...) at the plates' size and height, where they were about 1.5 times as
+  large. Firing Point Standby, Weapons and Normal write FTP above the second word, as the plates do (it was below).
 - **APP-6(B)'s unframed symbols drawn as its plates draw them.** Person in water, ditched aircraft, distressed
   vessel, sea minelike, navigational, iceberg and seabed installation have no frame, at the plates' size, in the
   identity's color; they were an empty frame.

@@ -108,3 +108,19 @@ describe('formatNumericSidc', () => {
         expect(formatNumericSidc({entityCode: '121100'})).toHaveLength(30);
     });
 });
+
+describe('amplifier columns on the map', () => {
+    it('keep each line\'s edge, as the SVG anchors it', async () => {
+        const {renderSymbol} = await import('@zaes/military-symbols');
+        const {svgToGlyph} = await import('@zaes/military-symbols/map');
+        const r = renderSymbol('130310000012110000000000000000', {amplifiers: {T: 'A/1-30', H: 'REMARKS', G: 'STAFF', M: '3/16IN', W: '011800ZJAN26'}});
+        const texts = svgToGlyph(r, 1).parts.filter((p): p is Extract<typeof p, {text: string}> => 'text' in p);
+        const ends = texts.filter((t) => t.edge?.align === 'end').map((t) => t.edge!.x);
+        const starts = texts.filter((t) => t.edge?.align === 'start').map((t) => t.edge!.x);
+        expect(ends.length).toBeGreaterThan(1);
+        expect(starts.length).toBeGreaterThan(1);
+        // One edge per column, whatever each line's letters.
+        expect(new Set(ends).size).toBe(1);
+        expect(new Set(starts).size).toBe(1);
+    });
+});

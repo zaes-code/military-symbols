@@ -60,6 +60,9 @@
         "../symbology-engine/packages/engine-editor/src/index.ts",
         "node_modules/@zaes/symbology-editor"
       ],
+      "@demo/extras": [
+        "src/demo/extrasNone.ts"
+      ],
       "ol": [
         "node_modules/ol"
       ],

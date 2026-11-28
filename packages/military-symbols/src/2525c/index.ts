@@ -128,11 +128,6 @@ export interface LetterVariant {
     /** Space frames drawn as the air frames, with no black top (2525B). */
     readonly spaceAsAir?: boolean;
     /**
-     * The installation indicator drawn only when position 11 is H (2525B: "this indicator appears in modifier
-     * field AC and is not part of the basic symbol"), not for every installation.
-     */
-    readonly installationIndicator?: boolean;
-    /**
      * Uncertainty shown by question marks, not a black and white outline (2525B 5.3.1.1, Tables I and II): "?" in
      * field E of an assumed friend's or suspect's frame, and centered in a pending frame.
      */
@@ -308,7 +303,7 @@ export function drawing2525C(code: string, converted: string, variant?: {name: s
         // white across the line, as the uncertain identities' black and white outline is drawn.
         const line = glyph(`g${base + (planned && mine ? 2 : 1)}`);
         if (fill && line) {
-            const bar = frame.installation && (!v?.installationIndicator || upper[10] === 'H') ? installationBar(converted[3]) : undefined;
+            const bar = frame.installation ? installationBar(converted[3]) : undefined;
             const dashes = planned
                 ? mine
                     ? undefined

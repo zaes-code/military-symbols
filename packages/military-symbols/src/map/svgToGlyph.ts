@@ -406,6 +406,10 @@ function emitText(content: string, t: {a: Record<string, string>; matrix: Matrix
         ...(outline ? {outline} : {}),
         ...(serif ? {serif: true} : {}),
         ...(t.a['data-halo'] === 'true' ? {} : {halo: false}),
+        // A column's text starts or ends on one edge (text-anchor): kept, so a renderer that measures the
+        // letters meets it with every line, where the estimated center leaves the column ragged. Not under a
+        // turn or a mirror, which the engine's text does not take.
+        ...(anchor !== 'middle' && t.matrix[1] === 0 && t.matrix[2] === 0 && t.matrix[0] > 0 ? {edge: {align: anchor === 'end' ? 'end' : 'start', x: round(apply(t.matrix, n(t.a.x), y)[0])}} : {}),
     });
 }
 

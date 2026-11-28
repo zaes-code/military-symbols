@@ -17,6 +17,15 @@
     "military-symbology",
     "symbology"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zaes-code/military-symbols.git",
+    "directory": "packages/sidc"
+  },
+  "homepage": "https://www.zaes.com/docs/military-symbols/guide/sidc",
+  "bugs": {
+    "url": "https://github.com/zaes-code/military-symbols/issues"
+  },
   "license": "MIT AND Apache-2.0",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",

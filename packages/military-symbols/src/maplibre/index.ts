@@ -8,9 +8,9 @@
  */
 import type {Map as MapLibreMap} from 'maplibre-gl';
 import {SymbolMapLibre, type MapLibrePointLeaders} from '@zaes/symbology-engine/maplibre';
-import {MILITARY_PAINTER, militaryImageKey as imageKey, militaryPointOf as pointOf, type MilitaryCollection, type MilitaryFeature} from '../map/index.js';
+import {MILITARY_PAINTER, MILITARY_POINT_LEADER, militaryImageKey as imageKey, militaryImageScale as scaleAt, militaryPointOf as pointOf, type MilitaryCollection, type MilitaryFeature} from '../map/index.js';
 
-/** A leader line's look: its length, colors, width and foot (the engine's PointLeader). */
+/** A leader line's look: its length, colors, width, dashes and foot (the engine's PointLeader). */
 export type MilitaryPointLeader = Omit<MapLibrePointLeaders<MilitaryFeature>, 'pointOf' | 'imageKey'>;
 
 export interface MilitaryMapLibreOptions {
@@ -21,7 +21,8 @@ export interface MilitaryMapLibreOptions {
     /**
      * Stand each symbol on a leader line (a lollipop), upright on screen: for a tilted map with
      * terrain, where a symbol lying on the ground is foreshortened and a ridge can hide it. `true` for
-     * the engine's default line, or its look. Off, symbols lie on the map.
+     * the military look ({@link MILITARY_POINT_LEADER}, dashed), or a look laid over it. Off, symbols
+     * lie on the map.
      */
     pointLeaders?: boolean | MilitaryPointLeader;
 }
@@ -36,7 +37,7 @@ export class MilitarySymbolsMapLibre extends SymbolMapLibre<MilitaryFeature> {
         super(map, collection, MILITARY_PAINTER, {
             ...rest,
             idPrefix: options.idPrefix ?? 'military',
-            pointImages: {pointOf, imageKey},
+            pointImages: {pointOf, imageKey, scaleAt},
             pointLeaders: leadersFor(pointLeaders),
         });
     }
@@ -50,5 +51,5 @@ export class MilitarySymbolsMapLibre extends SymbolMapLibre<MilitaryFeature> {
 
 function leadersFor(leaders: boolean | MilitaryPointLeader | undefined): MapLibrePointLeaders<MilitaryFeature> | undefined {
     if (!leaders) return undefined;
-    return {...(leaders === true ? {} : leaders), pointOf, imageKey};
+    return {...MILITARY_POINT_LEADER, ...(leaders === true ? {} : leaders), pointOf, imageKey, scaleAt};
 }

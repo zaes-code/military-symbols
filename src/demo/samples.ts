@@ -80,3 +80,22 @@ export function sampleFeatures(): Feature<Point, {military: MilitaryProperties}>
     }, 30);
     return out;
 }
+
+/**
+ * The brigade support area: four companies at one location, for the sample page to put in one bracket
+ * (MIL-STD-2525E 5.3.13, APP-6(E) Figure 1-11). Each is a symbol of its own, with its own designation.
+ */
+export function supportAreaFeatures(): Feature<Point, {military: MilitaryProperties}>[] {
+    const company = (id: string, entity: string, T: string) => ({
+        type: 'Feature' as const,
+        id,
+        geometry: {type: 'Point' as const, coordinates: [-116.79, 35.25]},
+        properties: {military: {name: formatNumericSidc({standardIdentity: '3', symbolSet: '10', amplifyingDescriptor: '15', entityCode: entity}), amplifiers: {T, M: '2BCT 1AD'}}},
+    });
+    return [
+        company('sample-bsa-maint', '161100', 'B CO 2BSB'),
+        company('sample-bsa-med', '161300', 'C CO 2BSB'),
+        company('sample-bsa-trans', '163600', 'A CO 2BSB'),
+        company('sample-bsa-sig', '111000', 'C CO 2BSTB'),
+    ];
+}

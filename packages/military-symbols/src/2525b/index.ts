@@ -7,8 +7,7 @@
  * control points and mission tasks), has a few codes 2525C dropped (submarine station, ASW submarine,
  * dangerous wreck) and lacks the codes 2525C added (emergency management, most stability operations):
  * those are drawn as 2525C draws them, and say so. It draws its sea mines, decoy and diver with no frame,
- * its space frames without 2525C's black top, the installation indicator only for a code with H in
- * position 11, and uncertainty by question marks (a "?" beside an assumed friend's or suspect's frame,
+ * its space frames without 2525C's black top, and uncertainty by question marks (a "?" beside an assumed friend's or suspect's frame,
  * centered in a pending one) where 2525C draws a black and white outline. Everything else (marks, status, amplifiers) is drawn as for 2525C, through the 2525D code
  * the letter code converts to.
  *
@@ -43,7 +42,6 @@ export function variant2525B(): LetterVariant {
         defined: new Set(`${UNITS_2525B} ${GRAPHICS_2525B}`.split(' ')),
         unframed: UNFRAMED_2525B,
         spaceAsAir: true,
-        installationIndicator: true,
         questionMarks: true,
     };
     return variant;

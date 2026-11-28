@@ -7,6 +7,9 @@ import {
     getMilitaryConfig,
     isMilitarySidc,
     militaryDisplayName,
+    militaryImageKey,
+    militaryImageScale,
+    UNITS_AT_LOCATION,
     svgToGlyph,
     toMercator,
     type MilitaryFeature,
@@ -276,10 +279,10 @@ describe('SVG drawing rules on the map', () => {
     });
 
     it('writes text in its SVG weight and sans-serif, as 5.3.7 asks', () => {
-        const classII = glyphOf({standardIdentity: '3', symbolSet: '25', entityCode: '321708'});
-        const texts = classII.parts.filter((p) => 'text' in p);
+        const pullUp = glyphOf({standardIdentity: '3', symbolSet: '25', entityCode: '180400'});
+        const texts = pullUp.parts.filter((p) => 'text' in p);
         expect(texts.length).toBeGreaterThan(0);
-        // Its numerals are bold; the division's XX regular.
+        // Its PUP is bold, as its plate sets it; the division's XX regular.
         for (const t of texts) expect('text' in t && [t.serif, t.weight]).toEqual([undefined, 700]);
         const division = glyphOf({standardIdentity: '3', symbolSet: '10', entityCode: '110000', amplifyingDescriptor: '21'});
         const xx = division.parts.filter((p) => 'text' in p);
@@ -292,5 +295,158 @@ describe('SVG drawing rules on the map', () => {
         const outlined = lander.parts.filter((p) => 'text' in p && p.outline);
         expect(outlined.length).toBeGreaterThan(0);
         for (const t of outlined) expect('text' in t && t.outline!.width).toBeGreaterThan(0);
+    });
+});
+
+describe('symbols shrink as the map zooms out (fullSizeScale)', () => {
+    afterEach(() => configureMilitarySymbols({fullSizeScale: 0}));
+    // Projected meters a CSS pixel at map scale 1:N (96 pixels an inch).
+    const at = (n: number) => (n * 0.0254) / 96;
+
+    it('takes a full-size scale closer than 1:5,000 as 1:5,000', () => {
+        configureMilitarySymbols({fullSizeScale: 1000});
+        expect(getMilitaryConfig().fullSizeScale).toBe(5000);
+        configureMilitarySymbols({fullSizeScale: 0});
+        expect(getMilitaryConfig().fullSizeScale).toBe(0);
+    });
+
+    it('never shrinks without a scale', () => {
+        expect(militaryImageScale(at(5_000_000))).toBe(1);
+    });
+
+    it('is full size to the scale, half at four times it, never below half', () => {
+        configureMilitarySymbols({fullSizeScale: 50_000});
+        expect(militaryImageScale(at(25_000))).toBe(1);
+        expect(militaryImageScale(at(50_000))).toBeCloseTo(1);
+        expect(militaryImageScale(at(200_000))).toBeCloseTo(0.5);
+        expect(militaryImageScale(at(10_000_000))).toBe(0.5);
+    });
+});
+
+describe('units at one location', () => {
+    // A friendly land unit at company echelon.
+    const unit = (entity: string) => `1303100015${entity}00000000000000`;
+    const point = (lon: number, lat: number) => ({type: 'Point' as const, coordinates: [lon, lat]});
+    const add = (c: MilitaryCollection, entity: string, lon = 0, lat = 0) => c.add({type: 'Feature', geometry: point(lon, lat), properties: {military: {name: unit(entity)}}});
+    const at = (c: MilitaryCollection, id: string) => (c.get(id)!.geometry as {coordinates: number[]}).coordinates;
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    const group = () => {
+        const c = new MilitaryCollection();
+        const ids = [add(c, '161100'), add(c, '161300', 1, 1), add(c, '163600', 2, 2)];
+        const bracket = c.groupAtLocation(ids)!;
+        return {c, ids, bracket};
+    };
+
+    it("brackets units at the first unit's location, each drawn in its place, one above another", () => {
+        const {c, ids, bracket} = group();
+        expect(c.get(bracket)!.properties.military).toEqual({name: UNITS_AT_LOCATION, members: ids});
+        for (const id of ids) {
+            expect(at(c, id)).toEqual([0, 0]);
+            expect(c.groupOf(id)).toBe(bracket);
+        }
+        const offsets = ids.map((id) => MILITARY_PAINTER.drawnOffset!(c.get(id)!, 1)!);
+        expect(offsets[0]!.y).toBeLessThan(offsets[1]!.y);
+        expect(offsets[1]!.y).toBeLessThan(offsets[2]!.y);
+        expect(offsets.every((o) => o.x > 0 && o.x === offsets[0]!.x)).toBe(true);
+        // The bracket is picked by its line, left of the units.
+        const box = MILITARY_PAINTER.pickBox!(c.get(bracket)!, 1)!;
+        expect(box.x + box.width).toBeLessThan(offsets[0]!.x);
+        expect(MILITARY_PAINTER.drawnOffset!(c.get(bracket)!, 1)).toBeNull();
+    });
+
+    it('moves its units with it', () => {
+        const {c, ids, bracket} = group();
+        c.setPoints(bracket, [[5, 6]]);
+        for (const id of ids) expect(at(c, id)).toEqual([5, 6]);
+    });
+
+    it('lets a unit moved off its location go, and goes when one unit is left', () => {
+        const {c, ids, bracket} = group();
+        c.setPoints(ids[1]!, [[3, 3]]);
+        expect(c.groupOf(ids[1]!)).toBeUndefined();
+        expect(c.get(bracket)!.properties.military.members).toEqual([ids[0], ids[2]]);
+        expect(MILITARY_PAINTER.drawnOffset!(c.get(ids[1]!)!, 1)).toBeNull();
+        c.setPoints(ids[0]!, [[4, 4]]);
+        expect(c.has(bracket)).toBe(false);
+        expect(c.groupOf(ids[2]!)).toBeUndefined();
+        expect(at(c, ids[2]!)).toEqual([0, 0]);
+    });
+
+    it('takes its units when it is removed, and ungroup leaves them', async () => {
+        const one = group();
+        one.c.remove(one.bracket);
+        await settle();
+        expect(one.c.size).toBe(0);
+        const two = group();
+        two.c.ungroup(two.bracket);
+        expect(two.c.size).toBe(3);
+        expect(two.ids.every((id) => two.c.groupOf(id) === undefined)).toBe(true);
+    });
+
+    it("keeps a moving unit's image key, and makes it again when its bracket, the configuration or an undo changes it", () => {
+        const {c, ids, bracket} = group();
+        const key = (id: string) => militaryImageKey(c.get(id)!);
+        const grouped = key(ids[1]!);
+        // A move keeps the properties object and the key.
+        const props = c.get(ids[1]!)!.properties.military;
+        c.setPoints(bracket, [[1, 1]]);
+        expect(c.get(ids[1]!)!.properties.military).toBe(props);
+        expect(key(ids[1]!)).toBe(grouped);
+        // Out of the bracket: drawn alone, another picture.
+        const saved = c.toGeoJSON();
+        const undoTo = c.get(ids[1]!)!;
+        c.ungroup(bracket);
+        const alone = key(ids[1]!);
+        expect(alone).not.toBe(grouped);
+        // The same properties object brought back into another arrangement is keyed for that arrangement.
+        c.load(saved, {replace: true});
+        expect(militaryImageKey(undoTo)).not.toBe(alone);
+        const before = getMilitaryConfig();
+        configureMilitarySymbols({symbolPx: before.symbolPx + 10});
+        try {
+            expect(key(ids[0]!)).not.toBe(grouped);
+        } finally {
+            configureMilitarySymbols(before);
+        }
+    });
+
+    it('is saved and opened with its units, their ids renamed together', () => {
+        const {c} = group();
+        const copy = new MilitaryCollection();
+        add(copy, '121100');
+        // The same file twice: the second load's ids are taken and renamed.
+        copy.load(c.toGeoJSON());
+        copy.load(c.toGeoJSON());
+        const brackets = copy.list().filter((f) => f.properties.military.name === UNITS_AT_LOCATION);
+        expect(brackets).toHaveLength(2);
+        for (const b of brackets) for (const m of b.properties.military.members!) expect(copy.groupOf(m)).toBe(String(b.id));
+    });
+});
+
+describe('map text and stacking settings', () => {
+    afterEach(() => configureMilitarySymbols({display: {}, halo: 'rgba(255, 255, 255, 0.9)', stackUnits: true}));
+    const unit = (entity: string, T?: string) => ({name: `1303100015${entity}00000000000000`, ...(T ? {amplifiers: {T}} : {})});
+
+    it("draws the text halo in the display options' textHaloColor when given", () => {
+        const f: MilitaryFeature = {type: 'Feature', id: 'h', geometry: {type: 'Point', coordinates: [0, 0]}, properties: {military: unit('121100', 'A CO')}};
+        const halo = () => MILITARY_PAINTER.paint(f, {resolution: 1}).find((p) => p.text && p.text.text === 'A CO')!.text!.haloColor;
+        expect(halo()).toBe('rgba(255, 255, 255, 0.9)');
+        configureMilitarySymbols({display: {textHaloColor: '#fff7d6'}});
+        expect(halo()).toBe('#fff7d6');
+    });
+
+    it('draws each unit of a bracket alone, and no bracket, when not stacking', () => {
+        const c = new MilitaryCollection();
+        const ids = ['161100', '161300'].map((e) => c.add({type: 'Feature', geometry: {type: 'Point', coordinates: [0, 0]}, properties: {military: unit(e)}}));
+        const bracket = c.groupAtLocation(ids)!;
+        expect(MILITARY_PAINTER.drawnOffset!(c.get(ids[1]!)!, 1)).not.toBeNull();
+        configureMilitarySymbols({stackUnits: false});
+        expect(MILITARY_PAINTER.drawnOffset!(c.get(ids[1]!)!, 1)).toBeNull();
+        expect(MILITARY_PAINTER.paint(c.get(bracket)!, {resolution: 1})).toEqual([]);
+        expect(MILITARY_PAINTER.pickBox!(c.get(bracket)!, 1)).toEqual({x: 0, y: 0, width: 0, height: 0});
+        // Kept: stacking again draws the bracket.
+        expect(c.groupOf(ids[0]!)).toBe(bracket);
+        configureMilitarySymbols({stackUnits: true});
+        expect(MILITARY_PAINTER.paint(c.get(bracket)!, {resolution: 1}).length).toBeGreaterThan(0);
     });
 });
