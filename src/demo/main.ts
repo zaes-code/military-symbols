@@ -779,7 +779,7 @@ function showCustomIcons(): void {
     const display = {...getMilitaryConfig().display, size: 44};
     grid.innerHTML = HOUSE_ICONS.map((icon) => {
         const code = formatNumericSidc({version: '15', standardIdentity: identity, symbolSet: icon.set, entityCode: icon.entity});
-        return `<button type="button" class="gallery-cell" data-code="${code}" title="${escapeHtml(`${icon.name}
+        return `<button type="button" class="gallery-cell" data-code="${escapeHtml(code)}" title="${escapeHtml(`${icon.name}
 ${code}`)}"><span class="art">${renderSymbol(code, display).svg}</span><span class="name">${escapeHtml(icon.name)}</span></button>`;
     }).join('');
 }

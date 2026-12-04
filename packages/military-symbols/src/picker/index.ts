@@ -86,8 +86,8 @@ export function createSymbolPicker(element: HTMLElement, options: SymbolPickerOp
     const setName = (v: string) => SYMBOL_SETS.find((s) => s.value === v)?.name ?? v;
     root.innerHTML = `<div class="zms-picker__bar">
         <input type="search" placeholder="Search symbols" aria-label="Search symbols">
-        <select aria-label="Symbol set"><option value="">All symbol sets</option>${sets.map((s) => `<option value="${s}">${s} ${escape(setName(s))}</option>`).join('')}</select>
-        ${options.identityControl === false ? '' : `<select aria-label="Identity">${STANDARD_IDENTITIES.map((i) => `<option value="${i.value}">${escape(i.name)}</option>`).join('')}</select>`}
+        <select aria-label="Symbol set"><option value="">All symbol sets</option>${sets.map((s) => `<option value="${escape(s)}">${escape(s)} ${escape(setName(s))}</option>`).join('')}</select>
+        ${options.identityControl === false ? '' : `<select aria-label="Identity">${STANDARD_IDENTITIES.map((i) => `<option value="${escape(i.value)}">${escape(i.name)}</option>`).join('')}</select>`}
     </div><div class="zms-picker__count" aria-live="polite"></div><div class="zms-picker__grid" role="list"></div>`;
     element.append(root);
     const [searchBox, setBox, identityBox] = Array.from(root.querySelectorAll<HTMLInputElement & HTMLSelectElement>('input, select'));

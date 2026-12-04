@@ -14,6 +14,13 @@ the npm publish dates — when a version actually became installable.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Reading a registered icon's SVG takes linear time.** Four patterns that read attributes, tags and `transform`
+  values could take seconds on a long malformed string (a run of name characters with no `=`, or of `scale(`),
+  as a host's `registerIcons` drawing or the map's glyph reader might be given. Drawings are unchanged.
+- **The symbol picker escapes the symbol set codes** it writes into its list, as it escaped their names.
+
 ## [0.9.0] — 2026-12-03
 
 Amplifiers and display options as MIL-STD-2525E's tables give them, sector words lettered alike, the common

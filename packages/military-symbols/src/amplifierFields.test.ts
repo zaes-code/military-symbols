@@ -40,7 +40,7 @@ function token(f: AmplifierField): string {
 
 /** The texts a drawing writes, each padded so a value can be found as whole words. */
 function texts(svg: string): string[] {
-    return [...svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map((m) => ` ${m[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<')} `);
+    return [...svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map((m) => ` ${m[1].replace(/&lt;/g, '<').replace(/&amp;/g, '&')} `);
 }
 
 /** Every icon and point of 2525E, in a friend and a hostile identity; and as 2525D draws them. */

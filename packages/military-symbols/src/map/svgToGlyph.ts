@@ -76,7 +76,7 @@ const opacityOf = (v: string | undefined): number | undefined => {
 };
 
 // Attribute names carry digits (x1, y2): a letters-only pattern collapsed every <line> to the origin.
-const attrs = (s: string): Record<string, string> => Object.fromEntries([...s.matchAll(/([a-zA-Z][a-zA-Z0-9:-]*)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+const attrs = (s: string): Record<string, string> => Object.fromEntries([...s.matchAll(/(?<![a-zA-Z0-9:-])([a-zA-Z][a-zA-Z0-9:-]*)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
 // parseFloat: a value may carry a unit (font-size="66px").
 const n = (v: string | undefined, d = 0) => {
     const x = v === undefined ? NaN : parseFloat(v);
@@ -145,7 +145,7 @@ export function svgToGlyph(rendered: RenderedSymbol, glyphPx: number): GlyphDef 
         weight: a['font-weight'] ?? inherited.weight,
     });
 
-    for (const m of rendered.svg.matchAll(/<(\/?)([a-zA-Z]+)((?:\s[^>]*?)?)(\/?)>|([^<]+)/g)) {
+    for (const m of rendered.svg.matchAll(/<(\/?)([a-zA-Z]+)((?:\s[^<>]*?)?)(\/?)>|([^<]+)/g)) {
         const [, close, tag, rawAttrs, selfClose, content] = m;
         const top = stack[stack.length - 1];
         if (content !== undefined) {

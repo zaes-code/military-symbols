@@ -42,7 +42,8 @@ export function normalizeMarkup(svg: string): string {
 }
 
 const TAG = /<(\/?)([A-Za-z][\w:.-]*)\b([^>]*?)(\/?)>|<([!?])/g;
-const ATTR = /([A-Za-z_:][\w:.-]*)\s*=\s*("([^"]*)"|'([^']*)')/g;
+// A name starts where no name character precedes it, so a long run of them is read once, not from each character.
+const ATTR = /(?<![\w:.-])([A-Za-z_:][\w:.-]*)\s*=\s*("([^"]*)"|'([^']*)')/g;
 
 function attributes(s: string): Record<string, string> {
     const out: Record<string, string> = {};
@@ -110,7 +111,7 @@ function multiply(a: Matrix, b: Matrix): Matrix {
 export function parseTransform(t: string | undefined): Matrix {
     let m = IDENTITY;
     if (!t) return m;
-    for (const [, name, args] of t.matchAll(/(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/g)) {
+    for (const [, name, args] of t.matchAll(/(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^()]*)\)/g)) {
         const a = args.trim().split(/[\s,]+/).filter(Boolean).map(Number);
         let n: Matrix = IDENTITY;
         if (name === 'matrix' && a.length === 6) n = [a[0], a[1], a[2], a[3], a[4], a[5]];
@@ -136,7 +137,7 @@ const num = (v: string | undefined, d = 0) => {
 /** The points that bound a path: every end point, curve control points (their hull holds the curve) and arcs sampled. */
 export function pathPoints(d: string): [number, number][] {
     const out: [number, number][] = [];
-    const tokens = d.match(/[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) ?? [];
+    const tokens = d.match(/[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?/g) ?? [];
     let i = 0;
     let cmd = '';
     let [x, y, sx, sy] = [0, 0, 0, 0];
@@ -330,7 +331,7 @@ export function svgBounds(svg: string): Box | undefined {
         if (tag === 'text' && !self) {
             const start = (tags[k].index ?? 0) + whole.length;
             const end = svg.indexOf('</text>', start);
-            text = end < 0 ? '' : svg.slice(start, end).replace(/<[^>]*>/g, '');
+            text = end < 0 ? '' : svg.slice(start, end).replace(/<[^>]*>/g, '').replace(/</g, '');
         }
         for (const [px, py] of elementPoints(tag, a, text)) {
             const x = m[0] * px + m[2] * py + m[4];
