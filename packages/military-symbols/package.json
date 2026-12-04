@@ -1,6 +1,6 @@
 {
   "name": "@zaes/military-symbols",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "author": "ZAES",
   "contributors": [
     "Edwin Sanchez <edwin.sanchez@zaes.com>"
@@ -118,8 +118,8 @@
   "dependencies": {
     "@types/geojson": "^7946.0.16",
     "@zaes/sidc": "1.0.0",
-    "@zaes/symbology-editor": "0.8.0",
-    "@zaes/symbology-engine": "0.8.0"
+    "@zaes/symbology-editor": "0.8.2",
+    "@zaes/symbology-engine": "0.8.2"
   },
   "peerDependencies": {
     "@types/leaflet": ">=1.9",

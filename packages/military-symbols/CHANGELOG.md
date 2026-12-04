@@ -14,6 +14,16 @@ the npm publish dates — when a version actually became installable.
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-12-04
+
+Command and Control at its frame's size, and SVG readers that take linear time. Needs `@zaes/symbology-engine` and
+`@zaes/symbology-editor` 0.8.2 and `@zaes/sidc` 1.0.0.
+
+### Changed
+
+- **Pins `@zaes/symbology-engine` and `@zaes/symbology-editor` 0.8.2**, whose glyph path reader takes time in step
+  with a path's length.
+
 ### Fixed
 
 - **Command and Control (10 110000) is drawn at the size of every other land unit.** Its icon is the AA field, so
