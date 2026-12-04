@@ -12,6 +12,23 @@ in the optional 2525c entry.
 
 Changes made: rows re-keyed by the positions that name a symbol; empty fields
 filled with zeros.
+
+MIL-STD-2525D symbol and sector modifier tables, as published in mil-sym-ts
+(same repository and commit).
+
+What is used: the codes, names and categories of src/main/ts/armyc2/c5isr/data/
+msd.json and smd.json (versions 10 and 11), in the catalog entry.
+
+Changes made: rows reduced to symbol set, code and name path; modifiers to
+symbol set, sector, code, name and category.
+
+GENC country codes, as published in mil-sym-ts (same repository and commit).
+
+What is used: the numeric, three-letter and two-letter codes and names of
+src/main/ts/armyc2/c5isr/data/genc.json.
+
+Changes made: numeric codes padded to three digits; two-letter codes that are
+not two letters or digits left out.
 -------------------------------------------------------------------------------
 
                                  Apache License

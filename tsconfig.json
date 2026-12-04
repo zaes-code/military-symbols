@@ -81,6 +81,9 @@
       "@zaes/sidc/2525c": [
         "packages/sidc/src/2525c/index.ts"
       ],
+      "@zaes/sidc/cot": [
+        "packages/sidc/src/cot/index.ts"
+      ],
       "@zaes/military-symbols/2525d": [
         "packages/military-symbols/src/2525d/index.ts"
       ],

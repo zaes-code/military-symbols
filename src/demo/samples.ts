@@ -7,7 +7,8 @@ import type {Feature, Point} from 'geojson';
  * A few symbols around the National Training Center: the sample page's, and the example pages'. Each
  * carries every amplifier that means something for it, with values in Table VI's formats: no speed on
  * what stands still, no IFF on an installation or a civilian, no country on a hostile or suspect
- * track, the engagement bar only on targets, and no AA (a special C2 headquarters' name, written
+ * track, the engagement bar only where Table VI gives it (sets 01, 05, 10, 30, 35), the speed
+ * leader only on air and sea tracks (land units use the direction of movement), and no AA (a special C2 headquarters' name, written
  * inside the frame over the icon).
  */
 export function sampleFeatures(): Feature<Point, {military: MilitaryProperties}>[] {
@@ -26,7 +27,7 @@ export function sampleFeatures(): Feature<Point, {military: MilitaryProperties}>
     add(-116.59, 35.31, {standardIdentity: '3', symbolSet: '10', amplifyingDescriptor: '16', entityCode: '121102'}, {
         W: '111100ZNOV2026', X: '2500FTAMSL', Y: '11SNV4100029100', V: 'M2A3 BRADLEY', AD: 'CENOT', AE: '30',
         C: '58 VEH', T: '1-35AR', Z: '25 KPH', F: '+', AS: 'USA', G: 'MAIN EFFORT', AQ: 'BG', H: 'ATK TO OBJ IRON',
-        AF: 'BANDIT', M: '2BCT 1AD', J: 'A2', K: 'FO', L: '!', P: '3:2215', AJ: {direction: 70, length: 30},
+        AF: 'BANDIT', M: '2BCT 1AD', J: 'A2', K: 'FO', L: '!', P: '3:2215',
     }, 70);
     // A tank company in a blocking position.
     add(-116.58, 35.25, {standardIdentity: '3', symbolSet: '15', amplifyingDescriptor: '33', entityCode: '120101'}, {
@@ -38,13 +39,13 @@ export function sampleFeatures(): Feature<Point, {military: MilitaryProperties}>
     add(-116.5, 35.33, {standardIdentity: '6', symbolSet: '10', amplifyingDescriptor: '15', entityCode: '121102'}, {
         W: '111045ZNOV2026', X: '2800FTAMSL', Y: '11SNV5300032500', V: 'BMP-2', AD: 'ELNOT', AE: '25',
         C: '31 BMP', T: '2 MRB OPFOR', Z: '20 KPH', F: '-', G: 'FWD DETACHMENT', AQ: 'BG', H: 'ATK EAST TO WEST',
-        AF: 'MRB', M: '11 OPFOR BDE', J: 'B2', K: 'MO', L: '!', P: '3:7301', AO: 'R:ASN-A', AJ: {direction: 250, length: 30},
+        AF: 'MRB', M: '11 OPFOR BDE', J: 'B2', K: 'MO', L: '!', P: '3:7301', AO: 'R:ASN-A',
     }, 250);
     // A damaged hostile tank on a line of bearing (AH), 4 km at 80 degrees, 6 degrees either side.
     add(-116.46, 35.28, {standardIdentity: '6', symbolSet: '15', status: '3', entityCode: '120101'}, {
         W: '110950ZNOV2026', X: '2700FTAMSL', Y: '11SNV5800028100', V: 'T-80U', AD: 'ELNOT', AE: '10',
         C: '1', T: 'TGT 7', G: 'DMG BY 1-35AR', AQ: 'BG', H: 'SPOTREP 0952Z', AF: 'T-80', J: 'C3', K: 'MO',
-        L: '!', P: '3:7310', AO: 'R:CE-GN', AH: {shape: 'bearing', bearing: 80, range: 4000, error: 6},
+        L: '!', P: '3:7310', AH: {shape: 'bearing', bearing: 80, range: 4000, error: 6},
     });
     // A suspect bomber: its area of uncertainty (AH), its dead reckoning trailer from the last report
     // (AI), and a friendly fighter paired with it (AK).
@@ -66,7 +67,7 @@ export function sampleFeatures(): Feature<Point, {military: MilitaryProperties}>
     // A hostile mission task: Destroy (its template has no fields).
     add(-116.55, 35.36, {standardIdentity: '6', symbolSet: '25', entityCode: '340900'});
     add(-116.65, 35.33, {standardIdentity: '3', symbolSet: '25', entityCode: '130100'}, {
-        T: 'AP1', H: 'BRIDGE', H1: 'CLASS 70', W: '111200ZNOV2026', W1: '111800ZNOV2026',
+        T: 'AP1', H: 'BRIDGE', H1: 'C70', W: '111200ZNOV2026', W1: '111800ZNOV2026',
     });
     // A depot: an installation, so no speed and no IFF.
     add(-116.6, 35.2, {standardIdentity: '3', symbolSet: '20', entityCode: '110100'}, {

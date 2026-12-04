@@ -43,8 +43,17 @@ export interface AtlasOptions {
     readonly pixelRatio?: number;
     /** Gap between entries, in device pixels, so a sampled edge never takes a neighbor's. Default 2. */
     readonly padding?: number;
-    /** Widest the atlas grows before it starts a new row, in device pixels. Default 2048. */
+    /**
+     * Widest the atlas grows before it starts a new row, in device pixels. Default: about square, so
+     * neither side outgrows a GPU texture before it has to.
+     */
     readonly maxWidth?: number;
+    /**
+     * The longest side allowed, in device pixels; past it `buildSymbolAtlas` throws rather than make a
+     * canvas a GPU cannot take as one texture. Default 16384 (a common WebGL texture limit; deck.gl and
+     * MapLibre upload the atlas as one).
+     */
+    readonly maxSide?: number;
     /** A canvas to draw on, resized to fit; by default a new one (a page canvas, or an OffscreenCanvas). */
     readonly canvas?: HTMLCanvasElement | OffscreenCanvas;
 }
@@ -62,7 +71,7 @@ function newCanvas(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
 export function buildSymbolAtlas(symbols: Iterable<AtlasSymbol | string>, options: AtlasOptions = {}): SymbolAtlas {
     const ratio = options.pixelRatio ?? 2;
     const pad = options.padding ?? 2;
-    const maxWidth = Math.max(64, options.maxWidth ?? 2048);
+    const maxSide = options.maxSide ?? 16384;
     const items: {id: string; r: RenderedSymbol; w: number; h: number}[] = [];
     const seen = new Set<string>();
     const skipped: string[] = [];
@@ -78,6 +87,10 @@ export function buildSymbolAtlas(symbols: Iterable<AtlasSymbol | string>, option
         }
         items.push({id, r, w: Math.ceil(r.width * ratio), h: Math.ceil(r.height * ratio)});
     }
+    // About square unless a width is given: a fixed 2048 grew 3,908 symbols to 25,643 pixels tall.
+    const area = items.reduce((s, it) => s + (it.w + pad) * (it.h + pad), 0);
+    const widest = items.reduce((m, it) => Math.max(m, it.w + 2 * pad), 0);
+    const maxWidth = Math.max(64, widest, options.maxWidth ?? Math.min(maxSide, Math.ceil(Math.sqrt(area * 1.15))));
     // Shelves: tallest first, left to right, a new shelf when the row is full.
     const order = [...items].sort((a, b) => b.h - a.h);
     const placed = new Map<string, {x: number; y: number}>();
@@ -97,20 +110,22 @@ export function buildSymbolAtlas(symbols: Iterable<AtlasSymbol | string>, option
         width = Math.max(width, x);
     }
     const height = y + shelf + pad;
+    if (width > maxSide || height > maxSide) {
+        throw new RangeError(`buildSymbolAtlas: ${items.length} symbols need ${width} x ${height} pixels, past ${maxSide} on a side: build several atlases, or use a lower pixelRatio`);
+    }
     const canvas = options.canvas ?? newCanvas(Math.max(1, width), Math.max(1, height));
     canvas.width = Math.max(1, width);
     canvas.height = Math.max(1, height);
     const ctx = canvas.getContext('2d') as SymbolCanvasContext | null;
+    if (!ctx) throw new Error('buildSymbolAtlas: the canvas gave no 2D context (out of memory, or a canvas already given another context)');
     const entries: Record<string, AtlasEntry> = {};
     for (const it of items) {
         const at = placed.get(it.id)!;
-        if (ctx) {
-            ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-            drawRendered(ctx, it.r, at.x / ratio + it.r.anchor.x, at.y / ratio + it.r.anchor.y);
-        }
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        drawRendered(ctx, it.r, at.x / ratio + it.r.anchor.x, at.y / ratio + it.r.anchor.y);
         entries[it.id] = {x: at.x, y: at.y, width: it.w, height: it.h, anchorX: Math.round(it.r.anchor.x * ratio), anchorY: Math.round(it.r.anchor.y * ratio), problems: it.r.problems};
     }
-    if (ctx) ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     return {canvas, pixelRatio: ratio, entries, skipped};
 }
 

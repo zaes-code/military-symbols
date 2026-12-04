@@ -1,6 +1,6 @@
 {
   "name": "@zaes/sidc",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "author": "ZAES",
   "contributors": [
     "Edwin Sanchez <edwin.sanchez@zaes.com>"
@@ -57,6 +57,11 @@
       "import": "./dist/esm/2525c/index.js",
       "require": "./dist/cjs/2525c/index.js"
     },
+    "./cot": {
+      "types": "./dist/types/cot/index.d.ts",
+      "import": "./dist/esm/cot/index.js",
+      "require": "./dist/cjs/cot/index.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -69,6 +74,9 @@
       ],
       "2525c": [
         "dist/types/2525c/index.d.ts"
+      ],
+      "cot": [
+        "dist/types/cot/index.d.ts"
       ]
     }
   }

@@ -7,6 +7,7 @@
  * A dash fills an unused position and an asterisk a user-defined one. METOC (`W`) codes use their
  * own layout (2525C Appendix C) and are read only for scheme and length here.
  */
+import {GENC_COUNTRIES} from './genc.js';
 import type {CodeEntry, StandardIdentityGroup} from './tables.js';
 import type {ParseResult, Problem} from './numeric.js';
 
@@ -60,6 +61,45 @@ export const LETTER_STATUSES: readonly CodeEntry[] = [
     {value: 'F', name: 'Present/Full to capacity'},
 ];
 
+/** 2525C Table B-I, position 4 of a tactical graphic (coding scheme G). */
+export const GRAPHIC_STATUSES: readonly CodeEntry[] = [
+    {value: 'A', name: 'Anticipated/Planned'},
+    {value: 'S', name: 'Suspected'},
+    {value: 'P', name: 'Present'},
+    {value: 'K', name: 'Known'},
+];
+
+/** 2525C Table G-I, position 4 of an emergency management symbol (coding scheme E). */
+export const EMERGENCY_STATUSES: readonly CodeEntry[] = [
+    {value: 'A', name: 'Anticipated/Planned'},
+    {value: 'P', name: 'Present'},
+];
+
+/** The status table each coding scheme takes (Tables A-I, B-I, D-I, E-I, G-I). */
+const STATUS_TABLES: Readonly<Record<string, readonly CodeEntry[]>> = {G: GRAPHIC_STATUSES, E: EMERGENCY_STATUSES};
+
+/** 2525C Table A-II (and B-II for graphics), positions 11-12. */
+const HQ_TF_DUMMY_LETTERS = 'ABCDEFG';
+const ECHELON_LETTERS = 'ABCDEFGHIJKLMN';
+const MOBILITY_PAIRS = new Set(['MO', 'MP', 'MQ', 'MR', 'MS', 'MT', 'MW', 'MU', 'MV', 'MX', 'MY', 'NS', 'NL']);
+
+/** What positions 11-12 hold that their scheme does not define, as a problem; undefined when fine. */
+function modifierProblem(scheme: string, m1: string, m2: string): Problem | undefined {
+    if (unused(m1) && unused(m2)) return undefined;
+    // Signals intelligence (Table D-I, PDF p.964): positions 11-12 are "Not Used".
+    if (scheme === 'I') return {position: 11, message: 'positions 11-12 are not used in a signals intelligence code (2525C Table D-I)'};
+    // Tactical graphics (Table B-II): a dash, then the echelon.
+    if (scheme === 'G') {
+        if (!unused(m1)) return {position: 11, message: `position 11 of a tactical graphic is a dash (2525C Table B-II), not ${m1}`};
+        return ECHELON_LETTERS.includes(m2) ? undefined : {position: 12, message: `echelon ${m2} is not defined`};
+    }
+    if (m1 === 'H') return unused(m2) || m2 === 'B' ? undefined : {position: 12, message: `installation modifier ${m2} is not defined`};
+    if (m1 === 'M' || m1 === 'N') return MOBILITY_PAIRS.has(m1 + m2) ? undefined : {position: 11, message: `mobility modifier ${m1 + m2} is not defined`};
+    if (!unused(m1) && !HQ_TF_DUMMY_LETTERS.includes(m1)) return {position: 11, message: `symbol modifier ${m1} is not defined`};
+    if (!unused(m2) && !ECHELON_LETTERS.includes(m2)) return {position: 12, message: `echelon ${m2} is not defined`};
+    return undefined;
+}
+
 /** 2525C Table A-I, position 15. */
 export const ORDERS_OF_BATTLE: readonly CodeEntry[] = [
     {value: 'A', name: 'Air OB'},
@@ -100,6 +140,7 @@ const unused = (c: string) => c === '-' || c === '*';
  * and status (4 characters) are needed.
  */
 export function parseLetterSidc(input: string): ParseResult<LetterSidc> {
+    if (typeof input !== 'string') return {ok: false, problems: [{position: 1, message: `a SIDC is a string, not ${input === null ? 'null' : typeof input}`}]};
     let code = input.trim().toUpperCase();
     const problems: Problem[] = [];
     if (code.length >= 4 && code.length < 15 && /^[A-Z0-9*-]+$/.test(code)) {
@@ -119,8 +160,15 @@ export function parseLetterSidc(input: string): ParseResult<LetterSidc> {
     const identity = metoc ? undefined : LETTER_IDENTITIES.find((e) => e.value === code[1]);
     if (!metoc) {
         check(2, code[1], LETTER_IDENTITIES, 'standard identity');
+        // An asterisk in a catalog code stands for any identity or status; a code sent with one names neither.
+        if (code[1] === '*') problems.push({position: 2, message: 'standard identity * is a placeholder: read as unknown'});
         if (scheme === 'S') check(3, code[2], BATTLE_DIMENSIONS, 'battle dimension');
-        check(4, code[3], LETTER_STATUSES, 'status');
+        check(4, code[3], STATUS_TABLES[scheme] ?? LETTER_STATUSES, 'status');
+        if (code[3] === '*') problems.push({position: 4, message: 'status * is a placeholder: read as present'});
+        const modifier = modifierProblem(scheme, code[10], code[11]);
+        if (modifier) problems.push(modifier);
+        const country = code.slice(12, 14);
+        if (/[^-*]/.test(country) && !GENC_COUNTRIES.some((c) => c[2] === country)) problems.push({position: 13, message: `country ${country} is not an ISO 3166-1 / GENC two-letter code`});
         check(15, code[14], scheme === 'G' ? GRAPHIC_ORDERS_OF_BATTLE : ORDERS_OF_BATTLE, 'order of battle');
     }
     return {

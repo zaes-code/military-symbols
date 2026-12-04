@@ -11,9 +11,9 @@
 import {parsePath, type GlyphDef, type GlyphPart} from '@zaes/symbology-engine';
 import {textWidth} from '../amplifiers.js';
 import type {RenderedSymbol} from '../render.js';
-
-type Matrix = readonly [number, number, number, number, number, number];
-const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+// One transform reader for the SVG's box, the canvas and the map: three that disagreed (skew) drew a host's
+// drawing three ways.
+import {parseTransform, type Matrix} from '../svgBounds.js';
 
 const multiply = (m: Matrix, n: Matrix): Matrix => [
     m[0] * n[0] + m[2] * n[1],
@@ -23,26 +23,6 @@ const multiply = (m: Matrix, n: Matrix): Matrix => [
     m[0] * n[4] + m[2] * n[5] + m[4],
     m[1] * n[4] + m[3] * n[5] + m[5],
 ];
-
-/** An SVG transform attribute as a matrix. */
-function parseTransform(value: string | undefined): Matrix {
-    let m = IDENTITY;
-    if (!value) return m;
-    for (const [, name, args] of value.matchAll(/([a-zA-Z]+)\s*\(([^)]*)\)/g)) {
-        const a = args.split(/[\s,]+/).filter(Boolean).map(Number);
-        let t: Matrix = IDENTITY;
-        if (name === 'translate') t = [1, 0, 0, 1, a[0] ?? 0, a[1] ?? 0];
-        else if (name === 'scale') t = [a[0] ?? 1, 0, 0, a[1] ?? a[0] ?? 1, 0, 0];
-        else if (name === 'matrix' && a.length === 6) t = a as unknown as Matrix;
-        else if (name === 'rotate') {
-            const r = ((a[0] ?? 0) * Math.PI) / 180;
-            const [cx, cy] = [a[1] ?? 0, a[2] ?? 0];
-            t = multiply(multiply([1, 0, 0, 1, cx, cy], [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0]), [1, 0, 0, 1, -cx, -cy]);
-        }
-        m = multiply(m, t);
-    }
-    return m;
-}
 
 const apply = (m: Matrix, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 
@@ -152,7 +132,7 @@ export function svgToGlyph(rendered: RenderedSymbol, glyphPx: number): GlyphDef 
     const paintOf = (a: Record<string, string>, inherited: Paint): Paint => ({
         fill: a.fill ?? inherited.fill,
         stroke: a.stroke ?? inherited.stroke,
-        width: a['stroke-width'] !== undefined ? Number(a['stroke-width']) : inherited.width,
+        width: a['stroke-width'] !== undefined ? parseFloat(a['stroke-width']) : inherited.width,
         dash: a['stroke-dasharray'] ?? inherited.dash,
         // fill-rule is inherited, and a child may set it back to nonzero.
         evenOdd: a['fill-rule'] !== undefined ? a['fill-rule'] === 'evenodd' : inherited.evenOdd,
@@ -241,7 +221,7 @@ export function svgToGlyph(rendered: RenderedSymbol, glyphPx: number): GlyphDef 
         // contour and a hole wound against it, Datum (25 211500) a circle with quarters wound with it (solid)
         // and against it (holes). So the fill is split where nonzero puts it: each outline with its holes,
         // drawn even-odd, and the stroke, if any, drawn on its own over every contour.
-        for (const group of nonzeroGroups(contours.map((c) => c.points))) {
+        for (const group of nonzeroGroupsOf(d, contours)) {
             parts.push({d: group.map((i) => contours[i].d).join(''), fill, stroke: 'none', width: 0, ...(group.length > 1 ? {evenOdd: true} : {})});
         }
         if (visibleStroke) parts.push({d: all, fill: 'none', ...strokeOf});
@@ -293,6 +273,22 @@ function nearEdge(c: [number, number][], x: number, y: number, tolerance: number
 }
 
 /**
+ * `nonzeroGroups` by the path's own data (the groups depend on nothing else): an icon drawn again with other
+ * amplifier text, or in another identity, is not nested again. At most this many paths are kept.
+ */
+const groupCache = new Map<string, number[][]>();
+const MAX_GROUP_CACHE = 2000;
+function nonzeroGroupsOf(d: string, contours: readonly {points: [number, number][]}[]): number[][] {
+    let groups = groupCache.get(d);
+    if (!groups) {
+        groups = nonzeroGroups(contours.map((c) => c.points));
+        if (groupCache.size >= MAX_GROUP_CACHE) groupCache.delete(groupCache.keys().next().value as string);
+        groupCache.set(d, groups);
+    }
+    return groups;
+}
+
+/**
  * Contours filled by the nonzero rule, as groups that fill the same drawn even-odd: each an outline (where
  * the winding number leaves 0) with the holes inside it (where it returns to 0). A contour that changes the
  * winding from one nonzero value to another bounds nothing and is left out.
@@ -303,13 +299,30 @@ function nonzeroGroups(contours: [number, number][][]): number[][] {
         return s + x * ny - nx * y;
     }, 0) / 2);
     const dir = area.map((v) => (v > 0 ? 1 : v < 0 ? -1 : 0));
+    // Each contour's box: a point outside a contour's box (by more than the edge tolerance) is outside it and
+    // not near its edge, so most pairs are settled without walking either contour. The answers are the same;
+    // the work was every point of every pair (128 ms for one agricultural icon).
+    const boxes = contours.map((c) => {
+        let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const [x, y] of c) {
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+        }
+        return [x0, y0, x1, y1] as const;
+    });
+    const TOL = 0.05;
+    const outsideBox = (j: number, x: number, y: number, pad = 0) => x < boxes[j][0] - pad || x > boxes[j][2] + pad || y < boxes[j][1] - pad || y > boxes[j][3] + pad;
+    const windingOf = (j: number, x: number, y: number) => (outsideBox(j, x, y) ? 0 : winding([contours[j]], x, y));
+    const near = (j: number, x: number, y: number) => !outsideBox(j, x, y, TOL) && nearEdge(contours[j], x, y, TOL);
+    const disjoint = (i: number, j: number) => boxes[i][2] < boxes[j][0] - TOL || boxes[i][0] > boxes[j][2] + TOL || boxes[i][3] < boxes[j][1] - TOL || boxes[i][1] > boxes[j][3] + TOL;
     // Each contour's parent: the smallest contour around most of its outline. Not its first point alone: an
     // X drawn in an oval's opening starts where its arm overlaps the oval's ring, and was taken as nested in
     // the oval, its winding adding to the oval's, and left out. A contour wound as an outline is and reaching
     // outside it (a fill bridging a hairline gap between two contours) only overlaps it: it has no parent
     // there and is an outline of its own.
-    const within = (j: number, c: [number, number][]) =>
-        c.every(([x, y]) => winding([contours[j]], x, y) !== 0 || nearEdge(contours[j], x, y, 0.05));
+    const within = (j: number, c: [number, number][]) => c.every(([x, y]) => windingOf(j, x, y) !== 0 || near(j, x, y));
     // Each edge votes at its middle, by its length. Edges along the candidate's own (a hole whose corners
     // touch its outline, or touch another hole) decide nothing; with as much clearly in as out, the
     // contour's centroid does.
@@ -319,17 +332,21 @@ function nonzeroGroups(contours: [number, number][][]): number[][] {
             const [x0, y0] = c[k];
             const [x1, y1] = c[(k + 1) % c.length];
             const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
-            if (!nearEdge(contours[j], x, y, 0.05)) vote += (winding([contours[j]], x, y) !== 0 ? 1 : -1) * Math.hypot(x1 - x0, y1 - y0);
+            if (!near(j, x, y)) vote += (windingOf(j, x, y) !== 0 ? 1 : -1) * Math.hypot(x1 - x0, y1 - y0);
         }
         if (vote) return vote > 0;
         const [x, y] = centroid(c, area[i]);
-        return winding([contours[j]], x, y) !== 0;
+        return windingOf(j, x, y) !== 0;
     };
-    const outline = contours.map((c, j) => winding(contours.filter((_d, k) => k !== j), c[0][0], c[0][1]) === 0);
+    const outline = contours.map((c, j) => {
+        let w = 0;
+        for (let k = 0; k < contours.length; k++) if (k !== j) w += windingOf(k, c[0][0], c[0][1]);
+        return w === 0;
+    });
     const parent = contours.map((c, i) => {
         let best = -1;
         for (let j = 0; j < contours.length; j++) {
-            if (j === i || Math.abs(area[j]) <= Math.abs(area[i])) continue;
+            if (j === i || Math.abs(area[j]) <= Math.abs(area[i]) || disjoint(i, j)) continue;
             if (!around(j, c, i) || (dir[i] === dir[j] && outline[j] && !within(j, c))) continue;
             if (best < 0 || Math.abs(area[j]) < Math.abs(area[best])) best = j;
         }

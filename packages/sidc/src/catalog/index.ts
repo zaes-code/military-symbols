@@ -10,6 +10,7 @@ import {parseSidc} from '../index.js';
 import type {NumericSidc} from '../numeric.js';
 import {ENTITIES_2525E, MODIFIERS_2525E} from './data2525e.js';
 import {APP6E_IN_2525D, ENTITIES_APP6E} from './dataApp6e.js';
+import {ENTITIES_2525D, MODIFIERS_2525D} from './data2525d.js';
 import type {Entity, EntityKind, EntityRow, ModifierRow, SectorModifier} from './types.js';
 
 export type {Entity, EntityKind, SectorModifier} from './types.js';
@@ -123,19 +124,47 @@ export interface SidcDescription {
     readonly problems: readonly string[];
 }
 
-/** What positions 11–20 of a 2525D/E code mean, by the 2525E Change 1 tables. */
+let entities2525D: Map<string, Entity> | undefined;
+let modifiers2525D: Map<string, SectorModifier> | undefined;
+
+/** 2525D's own entities, with 2525E's kind and drawing data where 2525E has the same code. */
+function entityIndex2525D(): Map<string, Entity> {
+    if (entities2525D) return entities2525D;
+    entities2525D = new Map();
+    for (const [symbolSet, code, joined] of ENTITIES_2525D) {
+        const path = joined.split(' › ');
+        // 2525D's signals-intelligence sets 51-54 are 2525E's set 50.
+        const e = entityIndex().get(entityKey(/^5[1-4]$/.test(symbolSet) ? '50' : symbolSet, code));
+        const base: Entity = e ?? {symbolSet, code, name: '', path: [], kind: code === '000000' ? 'frame' : 'icon'};
+        entities2525D.set(entityKey(symbolSet, code), {...base, symbolSet, code, name: path[path.length - 1]!, path});
+    }
+    return entities2525D;
+}
+
+function modifierIndex2525D(): Map<string, SectorModifier> {
+    return (modifiers2525D ??= new Map(
+        MODIFIERS_2525D.map(([symbolSet, sector, code, name, category]) => [modifierKey(symbolSet, sector, code), {symbolSet, sector: sector as 1 | 2, code, name, category}]),
+    ));
+}
+
+/**
+ * What positions 11–20 of a 2525D/E code mean: by 2525D's own tables for a 2525D or APP-6(D) code
+ * (versions 10–12), by 2525E Change 1's otherwise. A common modifier (identifier 1-9) is looked up in
+ * 2525E's common tables.
+ */
 export function describeSidc(sidc: NumericSidc | string): SidcDescription {
     const parsed = typeof sidc === 'string' ? parseSidc(sidc) : {ok: true as const, sidc, problems: []};
     if (!parsed.ok) return {problems: parsed.problems.map((p) => p.message)};
     if (parsed.sidc.kind !== 'numeric') return {problems: ['a 2525C letter code; convert it before describing it']};
     const s = parsed.sidc;
     const problems: string[] = [];
-    const entity = getEntity(s.symbolSet, s.entityCode, s.standard);
-    if (!entity) problems.push(`entity ${s.entityCode} is not in symbol set ${s.symbolSet}`);
+    const d = s.standard === '2525D' || s.standard === 'APP-6D';
+    const entity = d ? (entityIndex2525D().get(entityKey(s.symbolSet, s.entityCode)) ?? getEntity(s.symbolSet, s.entityCode, s.standard)) : getEntity(s.symbolSet, s.entityCode, s.standard);
+    if (!entity) problems.push(`entity ${s.entityCode} is not in symbol set ${s.symbolSet}${d ? ' of 2525D' : ''}`);
     const modifier = (sector: 1 | 2, code: string, identifier: string) => {
-        if (code === '00') return undefined;
-        const m = getSectorModifier(s.symbolSet, sector, code, identifier);
-        if (!m) problems.push(`sector ${sector} modifier ${identifier === '0' ? '' : identifier}${code} is not defined for symbol set ${s.symbolSet}`);
+        if (code === '00' && identifier === '0') return undefined;
+        const m = d && identifier === '0' ? modifierIndex2525D().get(modifierKey(s.symbolSet, sector, code)) : getSectorModifier(s.symbolSet, sector, code, identifier);
+        if (!m) problems.push(`sector ${sector} modifier ${identifier === '0' ? '' : identifier}${code} is not defined for symbol set ${s.symbolSet}${d && identifier === '0' ? ' of 2525D' : ''}`);
         return m;
     };
     const sector1 = modifier(1, s.sector1, s.sector1Identifier);

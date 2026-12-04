@@ -45,6 +45,10 @@ export interface Amplifiers {
     readonly N?: string;
     /** Target number. */
     readonly AP?: string;
+    /** Target number extension (Table VI AP1): two or three digits, written after AP as `AP-##`. */
+    readonly AP1?: string;
+    /** Controlling headquarters (Table VI T2), for fire support control measures. */
+    readonly T2?: string;
     /** Type. */
     readonly V?: string;
     /** Date-time group. */
@@ -136,10 +140,13 @@ export const MAX_LENGTH: Readonly<Partial<Record<TextField, number>>> = {
     M: 21,
     T: 30,
     T1: 30,
-    H1: 20,
+    // Table VI (p.22): "H1 Unlisted Point Information ... Alphanumeric - {1,3}".
+    H1: 3,
     W1: 16,
     N: 3,
     AP: 6,
+    AP1: 3,
+    T2: 7,
     V: 24,
     W: 16,
     X: 16,
@@ -167,31 +174,45 @@ export interface Layout {
     readonly top?: Row;
     /** Whether Q is the land form: an angled arrow from the bottom of the frame. */
     readonly land: boolean;
+    /**
+     * The fields drawn in or round the frame rather than in a column, that this figure has: AA inside the
+     * frame, the engagement bar AO, the direction of movement Q, the speed leader AJ (Table VI's symbol
+     * sets for each, and the placement figures). Default (a registered layout): all four.
+     */
+    readonly graphics?: readonly GraphicField[];
 }
 
-/** The placement figures, by frame shape (Table A-LX). */
+/** The fields a layout places outside its columns. */
+export type GraphicField = 'AA' | 'AO' | 'Q' | 'AJ';
+
+/**
+ * The placement figures, by frame shape (Table A-LX). `graphics` follows Table VI: AA set 10 (Figures E-3
+ * and E-5 place it); AO sets 01, 05, 10, 30, 35; AJ sets 01, 02, 30, 35 ("Land units and equipment use the
+ * Direction of Movement and Speed amplifiers"), and the activities of Figure I-2; Q every dimension but
+ * cyberspace (5.3.7.9: an arrow from the frame's bottom for land, "for all other symbols" from the center).
+ */
 export const LAYOUTS: Readonly<Record<string, Layout>> = {
     // C-2 space and D-3 air: W, AR, AD to the left; AS, T/Y, V/AF, P/X/Z, G/H/J to the right; C over the frame.
-    '1': {left: [['W'], ['AR'], ['AD']], right: [['AS'], ['T', 'Y'], ['V', 'AF'], ['P', 'X', 'Z'], ['G', 'H', 'J']], top: ['C'], land: false},
-    '2': {left: [['W'], ['AR'], ['AD']], right: [['AS'], ['T', 'Y'], ['V', 'AF'], ['P', 'X', 'Z'], ['G', 'H', 'J']], top: ['C'], land: false},
+    '1': {left: [['W'], ['AR'], ['AD']], right: [['AS'], ['T', 'Y'], ['V', 'AF'], ['P', 'X', 'Z'], ['G', 'H', 'J']], top: ['C'], land: false, graphics: ['AO', 'Q']},
+    '2': {left: [['W'], ['AR'], ['AD']], right: [['AS'], ['T', 'Y'], ['V', 'AF'], ['P', 'X', 'Z'], ['G', 'H', 'J']], top: ['C'], land: false, graphics: ['AO', 'Q', 'AJ']},
     // E-3 land unit.
-    '3': {left: [['W'], ['X', 'Y'], ['V', 'AD', 'AE'], ['C', 'T'], ['Z']], right: [['F', 'AS'], ['G', 'AQ'], ['H', 'AF'], ['M'], ['J', 'K', 'L', 'P']], land: true},
+    '3': {left: [['W'], ['X', 'Y'], ['V', 'AD', 'AE'], ['C', 'T'], ['Z']], right: [['F', 'AS'], ['G', 'AQ'], ['H', 'AF'], ['M'], ['J', 'K', 'L', 'P']], land: true, graphics: ['AA', 'AO', 'Q']},
     // E-4 land equipment.
-    '4': {left: [['W'], ['X', 'Y'], ['V', 'AD', 'AE'], ['C', 'T'], ['Z']], right: [['AS'], ['G', 'AQ'], ['H', 'AF'], ['J', 'K', 'L', 'P']], land: true},
+    '4': {left: [['W'], ['X', 'Y'], ['V', 'AD', 'AE'], ['C', 'T'], ['Z']], right: [['AS'], ['G', 'AQ'], ['H', 'AF'], ['J', 'K', 'L', 'P']], land: true, graphics: ['Q']},
     // E-5 land installation.
-    '5': {left: [['W'], ['X', 'Y'], ['C', 'AE'], ['T']], right: [['AS'], ['G', 'AQ'], ['H'], ['M'], ['J', 'K', 'P']], land: true},
+    '5': {left: [['W'], ['X', 'Y'], ['C', 'AE'], ['T']], right: [['AS'], ['G', 'AQ'], ['H'], ['M'], ['J', 'K', 'P']], land: true, graphics: ['AA', 'Q']},
     // F-2 dismounted individual.
-    '6': {left: [['W'], ['X', 'Y'], ['V', 'AF'], ['T'], ['Z']], right: [['AS'], ['G'], ['H'], ['M'], ['J', 'K', 'P']], land: true},
+    '6': {left: [['W'], ['X', 'Y'], ['V', 'AF'], ['T'], ['Z']], right: [['AS'], ['G'], ['H'], ['M'], ['J', 'K', 'P']], land: true, graphics: ['Q']},
     // H-3 sea subsurface.
-    '7': {left: [['AR'], ['X']], right: [['AS'], ['T'], ['V'], ['P'], ['G', 'H'], ['Y', 'Z']], land: false},
+    '7': {left: [['AR'], ['X']], right: [['AS'], ['T'], ['V'], ['P'], ['G', 'H'], ['Y', 'Z']], land: false, graphics: ['AO', 'Q', 'AJ']},
     // I-2 activities: the third row on the left is empty.
-    '8': {left: [['W'], ['Y'], [], ['C']], right: [['AS'], ['T'], ['G'], ['H'], ['J']], land: false},
+    '8': {left: [['W'], ['Y'], [], ['C']], right: [['AS'], ['T'], ['G'], ['H'], ['J']], land: false, graphics: ['Q', 'AJ']},
     // K-2 cyberspace.
-    '9': {left: [['W'], ['Y'], ['V'], ['T']], right: [['F', 'AS'], ['G'], ['H'], ['M'], ['K', 'L']], land: false},
+    '9': {left: [['W'], ['Y'], ['V'], ['T']], right: [['F', 'AS'], ['G'], ['H'], ['M'], ['K', 'L']], land: false, graphics: []},
     // G-2 sea surface.
-    A: {left: [['AQ', 'AR']], right: [['AS'], ['T'], ['V'], ['P'], ['G', 'H'], ['Y', 'Z']], land: false},
-    // Unknown dimension: no figure of its own; the land unit's.
-    '0': {left: [['W'], ['X', 'Y'], ['V', 'AD', 'AE'], ['C', 'T'], ['Z']], right: [['F', 'AS'], ['G', 'AQ'], ['H', 'AF'], ['M'], ['J', 'K', 'L', 'P']], land: false},
+    A: {left: [['AQ', 'AR']], right: [['AS'], ['T'], ['V'], ['P'], ['G', 'H'], ['Y', 'Z']], land: false, graphics: ['AO', 'Q', 'AJ']},
+    // Unknown dimension: no figure of its own; the land unit's, and every graphic field.
+    '0': {left: [['W'], ['X', 'Y'], ['V', 'AD', 'AE'], ['C', 'T'], ['Z']], right: [['F', 'AS'], ['G', 'AQ'], ['H', 'AF'], ['M'], ['J', 'K', 'L', 'P']], land: false, graphics: ['AA', 'AO', 'Q', 'AJ']},
 };
 
 export interface TextStyle {
@@ -216,9 +237,27 @@ export function textWidth(s: string, size = FONT_SIZE): number {
     return w * size;
 }
 
-export function escapeText(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/**
+ * Text written into the SVG: markup escaped, and what XML 1.0 forbids dropped (control characters other
+ * than tab, line feed and carriage return, and a lone half of a surrogate pair).
+ */
+function escapeText(s: string): string {
+    return s
+        // eslint-disable-next-line no-control-regex -- the control characters are what is removed
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
 }
+
+/** A value cut to `max` characters, counted as characters (code points), so a pair is never split. */
+export function cutText(v: string, max: number): string {
+    const chars = Array.from(v);
+    return chars.length > max ? chars.slice(0, max).join('') : v;
+}
+
+/** A value's length in characters (code points), as Table VI counts them. */
+export const textLength = (v: string): number => Array.from(v).length;
 
 /**
  * One line of text, with its halo when asked. Text outside the frame is marked `data-halo`: on a map it
@@ -237,11 +276,11 @@ export function rowText(row: Row, values: Readonly<Partial<Record<TextField, str
     const parts: string[] = [];
     for (const field of row) {
         let v = values[field];
-        if (v === undefined || v === '') continue;
+        if (v === undefined || v.trim() === '') continue;
         const max = MAX_LENGTH[field];
-        if (max && v.length > max) {
+        if (max && textLength(v) > max) {
             problems.push(`field ${field} is longer than Table VI's ${max} character${max === 1 ? '' : 's'}; cut`);
-            v = v.slice(0, max);
+            v = cutText(v, max);
         }
         parts.push(v);
     }
@@ -270,10 +309,11 @@ export interface AmplifierSpec {
 const MONTHS = '(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)';
 const RELIABILITY = ['A completely reliable', 'B usually reliable', 'C fairly reliable', 'D not usually reliable', 'E unreliable', 'F reliability cannot be judged'];
 const CREDIBILITY = ['1 confirmed by other sources', '2 probably true', '3 possibly true', '4 doubtfully true', '5 improbable', '6 truth cannot be judged'];
+// Table VI's DDHHMMSSZMONYYYY, and 5.3.7.8's short form DDHHMMZMONYY.
 const DTG: AmplifierSpec = {
     title: 'Date-time group',
-    pattern: new RegExp(String.raw`^(\d{6}(\d{2})?[A-Z]${MONTHS}\d{4}|O/O)$`),
-    format: 'DDHHMM[SS]ZMONYYYY, or O/O for on order: 141200ZNOV2026',
+    pattern: new RegExp(String.raw`^(\d{6}(\d{2})?[A-Z]${MONTHS}(\d{4}|\d{2})|O/O)$`),
+    format: 'DDHHMM[SS]ZMONYYYY (or YY), or O/O for on order: 141200ZNOV2026',
 };
 
 /**
@@ -311,8 +351,9 @@ export const AMPLIFIER_SPECS: Readonly<Partial<Record<TextField, AmplifierSpec>>
     M: {title: 'Higher formation'},
     P: {
         title: 'IFF/SIF/AIS',
-        pattern: /^(MODE ?)?(1:[0-7][0-3]|2:[0-7]{4}|3:[0-7]{4}|5:[0-3][0-9A-F]{3}|S:[0-9A-Z]{6})$/,
-        format: 'a mode and its code: 1:## (octal, last digit 0-3), 2:#### or 3:#### (octal), 5:#### (hexadecimal, first digit 0-3), S:XXXXXX',
+        // Table VI (p.24) and Table G-II: on a sea surface track P carries AIS, "AIS IMO:XXXXXX".
+        pattern: /^((MODE ?)?(1:[0-7][0-3]|2:[0-7]{4}|3:[0-7]{4}|5:[0-3][0-9A-F]{3}|S:[0-9A-Z]{6})|(AIS )?(IMO|MMSI):\d{6,9})$/,
+        format: 'a mode and its code: 1:## (octal, last digit 0-3), 2:#### or 3:#### (octal), 5:#### (hexadecimal, first digit 0-3), S:XXXXXX; or AIS IMO:#######',
     },
     T: {title: 'Unique designation'},
     T1: {title: 'Second unique designation'},
@@ -321,11 +362,13 @@ export const AMPLIFIER_SPECS: Readonly<Partial<Record<TextField, AmplifierSpec>>
     W1: {...DTG, title: 'Date-time group (end)'},
     X: {
         title: 'Altitude or depth',
-        pattern: /^(MSL|GL|FL\d{1,3}|\d{1,6} ?(FT|M|KM|SM|DM) ?(AGL|AMSL|BMSL|HAE))$/,
-        format: 'MSL or GL, a flight level FL###, or a height ###### UU BBBB (FT, M, KM, SM, DM; AGL, AMSL, BMSL, HAE): 9000FTAMSL',
+        // Table VI, and 5.3.7.6.1-3: a flight level (FL 290), a depth (-3576FT AMSL), a pressure setting (QNE, QFE, QNH).
+        pattern: /^(MSL|GL|QNE|QFE|QNH|FL ?\d{1,3}|-?\d{1,6}(\.\d+)? ?(FT|M|KM|SM|DM) ?(AGL|AMSL|BMSL|HAE))$/,
+        format: 'MSL or GL, a flight level FL###, a pressure setting (QNE, QFE, QNH), or a height ###### UU BBBB (FT, M, KM, SM, DM; AGL, AMSL, BMSL, HAE): 9000FTAMSL',
     },
     Y: {title: 'Location', format: 'degrees and decimal minutes, MGRS or GARS'},
-    Z: {title: 'Speed', pattern: /^\d{1,9} (KPH|KPS|MPH|NMH|KTS)$/, format: 'a number, a space and KPH, KPS, MPH, NMH or KTS: 45 KTS'},
+    // 5.3.7.7's own examples: 220KPH, 18.75 KTS, 974.5MPS.
+    Z: {title: 'Speed', pattern: /^\d{1,9}(\.\d+)? ?(KPH|KPS|MPH|MPS|NMH|KTS)$/, format: 'a number and KPH, KPS, MPH, MPS, NMH or KTS: 45 KTS'},
     AA: {title: 'Special C2 headquarters', format: 'the command’s name: SHAPE, CJTF'},
     AD: {
         title: 'Platform type',
@@ -338,8 +381,11 @@ export const AMPLIFIER_SPECS: Readonly<Partial<Record<TextField, AmplifierSpec>>
     AF: {title: 'Common identifier', format: 'a common name: HAWK'},
     // 5.3.7.15.3: A is R (remote), B (both) or nothing (local); BBB a Table XII stage of up to three characters
     // (ASN, CF, M<T); CC a Table XIII weapon or asset of up to two letters, or the number of engagements (02).
-    AO: {title: 'Engagement bar', pattern: /^(?:[RB]?:)?(?:[A-Z]{2,3}|M<T)-(?:[A-Z]{1,2}|\d{2})$/, format: 'A:BBB-CC: R remote, B both or nothing local; the stage (ENG, CF, MLT); the weapon (GN, M) or the number of engagements (5.3.7.15.3): R:ENG-GN'},
+    // Figure 26 also writes a stage alone (MBE).
+    AO: {title: 'Engagement bar', pattern: /^((?:[RB]?:)?(?:[A-Z]{2,3}|M<T)-(?:[A-Z]{1,2}|\d{2})|[A-Z]{2,3})$/, format: 'A:BBB-CC: R remote, B both or nothing local; the stage (ENG, CF, MLT); the weapon (GN, M) or the number of engagements (5.3.7.15.3): R:ENG-GN'},
     AP: {title: 'Target number', pattern: /^[A-Z]{2}\d{4}$/, format: 'two letters and four digits: AB1234'},
+    AP1: {title: 'Target number extension', pattern: /^-?\d{2,3}$/, format: 'two or three digits, written after AP: AB1234-01'},
+    T2: {title: 'Controlling headquarters', format: 'the establishing headquarters, up to 7 characters'},
     AQ: {title: 'Guarded unit', values: [{value: 'BG', label: 'BG guarded unit'}]},
     AR: {
         title: 'Special designator',
@@ -359,12 +405,14 @@ const GENC_TRIGRAPHS = (): Set<string> => (trigraphs ??= new Set(GENC_COUNTRIES.
  * Whether a value is one Table VI allows for a field, and if not why: one of its list of values, its
  * format, its length; a country (AS) is a GENC trigraph.
  */
-export function validateAmplifier(field: string, value: string): string | undefined {
+export function validateAmplifier(field: string, value: string, context: {readonly point?: boolean} = {}): string | undefined {
+    if (typeof value !== 'string') return `${field} is text, not ${value === null ? 'null' : typeof value}`;
     if (value === '') return undefined;
     const spec = AMPLIFIER_SPECS[field as TextField];
-    const max = MAX_LENGTH[field as TextField];
+    // Appendix L's pins take a T1 of at most 7 (Table VI); elsewhere 30.
+    const max = context.point && field === 'T1' ? 7 : MAX_LENGTH[field as TextField];
     if (spec?.values && !spec.values.some((v) => v.value === value)) return `${field} (${spec.title}) is one of ${spec.values.map((v) => v.value).join(', ')}`;
-    if (max && value.length > max) return `${field}${spec ? ` (${spec.title})` : ''} is at most ${max} characters`;
+    if (max && textLength(value) > max) return `${field}${spec ? ` (${spec.title})` : ''} is at most ${max} characters`;
     if (spec?.pattern && !spec.pattern.test(value)) return `${field} (${spec.title}) is ${spec.format ?? 'not in its Table VI format'}`;
     if (field === 'AS' && !GENC_TRIGRAPHS().has(value)) return 'AS (Country) is a GENC three-letter country code';
     return undefined;

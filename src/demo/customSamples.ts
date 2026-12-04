@@ -12,7 +12,8 @@ const code = (standardIdentity: string, symbolSet: string, entityCode: string) =
  * a friendly Counter-UAS team paired with a hostile drone team it is tracking, and a mesh radio relay.
  * Left out, each for its reason: AA (a special C2 headquarters' name, written inside the frame over the
  * icon), AO on friendly units (the engagement bar is for targets), AS on the hostile one (no real
- * country to name on an exercise map) and Z (speed) on the relay, which stands still.
+ * country to name on an exercise map), Z (speed) on the relay, which stands still, and AJ (speed
+ * leader): Table VI gives it to air and sea tracks, land units take the direction of movement instead.
  */
 export function customSampleFeatures(): Sample[] {
     const drone: [number, number] = [-116.43, 35.36];
@@ -46,7 +47,6 @@ export function customSampleFeatures(): Sample[] {
                         L: '!',
                         P: '3:4521',
                         AO: 'R:ENG-GN',
-                        AJ: {direction: 215, length: 36},
                         AH: {shape: 'ellipse', semiMajor: 900, semiMinor: 450, orientation: 35},
                         AI: {shape: 'line', from: [-116.39, 35.39]},
                     },
@@ -81,7 +81,6 @@ export function customSampleFeatures(): Sample[] {
                         K: 'FO',
                         L: '!',
                         P: '3:1207',
-                        AJ: {direction: 95, length: 24},
                         AK: {to: drone, target: 'house-drone-team', color: '#0072CE', dotted: true},
                     },
                 },

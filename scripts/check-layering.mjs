@@ -41,6 +41,7 @@ const PUBLISHED = new Set([
     '@zaes/sidc',
     '@zaes/sidc/catalog',
     '@zaes/sidc/2525c',
+    '@zaes/sidc/cot',
     '@zaes/military-symbols',
     '@zaes/military-symbols/map',
     '@zaes/military-symbols/openlayers',

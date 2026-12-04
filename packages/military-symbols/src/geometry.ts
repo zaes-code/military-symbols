@@ -4,7 +4,7 @@
 export const OCTAGON = {x: 182.08, y: 272.08, width: 245.84, height: 244.85, cx: 306, cy: 396};
 
 /** The octagon's vertices. */
-export const OCTAGON_VERTICES: readonly (readonly [number, number])[] = [[306, 273], [390.5, 309.5], [427, 396], [390.5, 482.5], [306, 516], [220, 482.5], [183, 396], [220, 309.5]];
+const OCTAGON_VERTICES: readonly (readonly [number, number])[] = [[306, 273], [390.5, 309.5], [427, 396], [390.5, 482.5], [306, 516], [220, 482.5], [183, 396], [220, 309.5]];
 /** Sector 1's lower edge and sector 2's upper edge: the main sector lies between them, 0.4L tall. */
 export const SECTOR_1_BOTTOM = 347;
 export const SECTOR_2_TOP = 445;

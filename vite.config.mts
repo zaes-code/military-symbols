@@ -32,6 +32,7 @@ const alias = [
     {find: /^@zaes\/military-symbols\/picker$/, replacement: pkg('military-symbols/src/picker/index.ts')},
     {find: /^@zaes\/military-symbols\/app6b$/, replacement: pkg('military-symbols/src/app6b/index.ts')},
     {find: /^@zaes\/sidc\/2525c$/, replacement: pkg('sidc/src/2525c/index.ts')},
+    {find: /^@zaes\/sidc\/cot$/, replacement: pkg('sidc/src/cot/index.ts')},
     ...(engineSource
         ? [
               {find: /^@zaes\/symbology-engine$/, replacement: engine('engine/src/index.ts')},

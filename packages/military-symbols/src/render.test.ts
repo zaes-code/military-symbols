@@ -6,6 +6,21 @@ const code = (fields: NumericSidcFields) => formatNumericSidc(fields);
 const FRIEND_INFANTRY = code({standardIdentity: '3', symbolSet: '10', entityCode: '121100'});
 
 describe('renderSymbol', () => {
+    it('takes null options as the defaults, and reports a code that is not a string', () => {
+        expect(renderSymbol(FRIEND_INFANTRY, null as never).problems).toEqual([]);
+        expect(renderSymbol(null as never).invalid).toBe(true);
+        expect(renderSymbol(123 as never).invalid).toBe(true);
+    });
+
+    it('writes well-formed SVG for hostile text, and replaces option values that are not numbers', () => {
+        const wellFormed = (s: string) => !s.includes('\u0001') && !/[\uD800-\uDFFF]/.test(s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, ''));
+        expect(wellFormed(renderSymbol(FRIEND_INFANTRY, {amplifiers: {T: 'A\u0001B'}}).svg)).toBe(true);
+        expect(wellFormed(renderSymbol(FRIEND_INFANTRY, {amplifiers: {T: 'A'.repeat(29) + '\u{1F600}'}}).svg)).toBe(true);
+        const r = renderSymbol(FRIEND_INFANTRY, {outlineWidth: NaN, colorMode: 'neon' as never, fillOpacity: 2});
+        expect(r.svg).not.toMatch(/NaN|undefined/);
+        expect(r.problems.length).toBe(3);
+    });
+
     it('draws a friend infantry unit: frame, fill and icon, anchored at the octagon center', () => {
         const r = renderSymbol(FRIEND_INFANTRY);
         expect(r.problems).toEqual([]);
@@ -244,8 +259,9 @@ describe('renderSymbol', () => {
         const cargo = code({standardIdentity: '6', symbolSet: '30', entityCode: '140101'}); // Merchant ship, cargo: white filled
         expect(renderSymbol(cargo).svg).toMatch(/fill="#FFFFFF"/i);
         expect(renderSymbol(cargo, {frame: false}).svg).not.toMatch(/fill="#FFFFFF"/i);
-        // Frame off, fill on, icon off: the fill alone.
-        expect(renderSymbol(TANK, {frame: false, icon: false}).svg).toContain('stroke-width="0"');
+        // Frame off, fill on, icon off: a dot in the fill's color (Table XIV row 7), 0.15L across (5.3.11).
+        expect(renderSymbol(TANK, {frame: false, icon: false}).svg).toMatch(/<circle[^>]*r="18.4" fill="rgb\(255,128,128\)"/);
+        expect(renderSymbol(TANK, {frame: false, fill: false, icon: false}).svg).toMatch(/<circle[^>]*r="18.4" fill="#000000"/);
         // All off: a dot at the location.
         expect(renderSymbol(TANK, {frame: false, fill: false, icon: false}).svg).toContain('<circle');
         // Monochrome reaches every part, including shapes that fill black by default.
@@ -504,13 +520,13 @@ describe('set-25 points', () => {
     const point = (code: string, standardIdentity = '3') => formatNumericSidc({standardIdentity, symbolSet: '25', entityCode: code});
 
     it('places fields where the Appendix L template does (Action Point: H above, W and W1 left, T and N right, H1 inside)', () => {
-        const r = renderSymbol(point('130100'), {amplifiers: {H: 'HH', W: 'WW', W1: 'W1W1', T: 'TT', H1: 'H1H1', N: 'NN'}});
+        const r = renderSymbol(point('130100'), {amplifiers: {H: 'HH', W: 'WW', W1: 'W1W1', T: 'TT', H1: 'H1H', N: 'NN'}});
         expect(r.problems.filter(placement)).toEqual([]);
         const at = (text: string) => {
             const m = new RegExp(`x="([0-9.-]+)" y="([0-9.-]+)"[^>]*text-anchor="([a-z]+)"[^>]*fill="#000000"[^>]*>${text}<`).exec(r.svg);
             return m ? {x: Number(m[1]), y: Number(m[2]), anchor: m[3]} : undefined;
         };
-        const [h, w, t, h1] = [at('HH'), at('WW'), at('TT'), at('H1H1')];
+        const [h, w, t, h1] = [at('HH'), at('WW'), at('TT'), at('H1H')];
         expect(h && w && t && h1).toBeTruthy();
         expect(h!.y).toBeLessThan(h1!.y); // H above the drawing, H1 inside it
         expect(w!.anchor).toBe('end');

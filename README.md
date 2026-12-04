@@ -73,7 +73,7 @@ renderSymbol('SFGPUCI----E---', {letterStandard: 'APP-6B'});
 Every drawing traces to the standard: either its own plate, or the standard's published SVG building
 blocks checked against the plate. The checks:
 
-- **Every 2525E icon is scored against its plate** (972, median match 1.00), and its placement is measured on
+- **Every 2525E icon is scored against its plate**, and its placement is measured on
   the plate's octagon.
 - **Every point control measure's anchor** is checked against its template.
 - **Every 2525D, 2525C and APP-6(B) symbol** is put beside its plate.

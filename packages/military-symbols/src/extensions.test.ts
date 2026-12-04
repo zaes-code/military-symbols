@@ -320,3 +320,29 @@ describe('overrides reaching letter codes (letterCodes)', () => {
         expect(r.svg).toBe(renderSymbol(INFANTRY, STYLE).svg);
     });
 });
+
+describe('host drawings every output reads alike', () => {
+    afterEach(() => clearExtensions());
+    type Part = {stroke?: string; fill?: string; width: number; d?: string; text?: string};
+    const partsOf = (code: string) => militaryGlyph({name: code}).parts as unknown as Part[];
+    const strokes = (code: string) => partsOf(code).filter((p) => p.stroke === '#000000' && p.fill === 'none' && p.width > 0).map((p) => Math.round(p.width * 10) / 10);
+
+    it('takes single quotes, px lengths, numeric references and skew on the map as in the SVG', () => {
+        registerIcons([
+            {set: '10', entity: '199970', name: 'Quotes', svg: "<path d='M250 350 L360 440' stroke='#000000' stroke-width='12' fill='none'/>"},
+            {set: '10', entity: '199971', name: 'Px', svg: '<path d="M250 350 L360 440" stroke="#000000" stroke-width="12px" fill="none"/>'},
+            {set: '10', entity: '199972', name: 'Skew', svg: '<g transform="skewX(30)"><rect x="300" y="350" width="40" height="40" fill="#000000"/></g>'},
+            {set: '10', entity: '199973', name: 'Dash', svg: '<text x="306" y="400" font-size="60">A&#8212;B</text>'},
+        ]);
+        const code = (e: string) => formatNumericSidc({standardIdentity: '3', symbolSet: '10', entityCode: e});
+        expect(strokes(code('199970')).length).toBe(1);
+        expect(strokes(code('199971')).length).toBe(1);
+        expect(strokes(code('199970'))).toEqual(strokes(code('199971')));
+        // The skewed square is a parallelogram on the map: its top and bottom edges start at different x.
+        const skew = partsOf(code('199972')).at(-1)!;
+        const xs = [...skew.d!.matchAll(/[ML]([\d.-]+) /g)].map((m) => Number(m[1]));
+        expect(new Set(xs.map((x) => Math.round(x))).size).toBeGreaterThan(2);
+        const text = partsOf(code('199973')).find((p) => p.text)!;
+        expect(text.text).toBe('A—B');
+    });
+});

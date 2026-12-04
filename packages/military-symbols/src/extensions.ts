@@ -12,7 +12,7 @@ import {largestFit, OCTAGON, SECTOR_1_BOTTOM, SECTOR_2_TOP} from './geometry.js'
 import {PART_SETS} from './partSets.js';
 import type {Part} from './parts/types.js';
 import type {SymbolOptions} from './render.js';
-import {normalizeColors, svgBounds, svgIssues, type Box} from './svgBounds.js';
+import {normalizeColors, normalizeMarkup, svgBounds, svgIssues, type Box} from './svgBounds.js';
 
 export type {Box} from './svgBounds.js';
 
@@ -173,7 +173,7 @@ function toPart(svg: string, fit: IconFit, viewBox: Box | undefined): Part | str
     if (issues.length) return issues.join('; ');
     const drawn = svgBounds(svg);
     if (!drawn) return 'it draws nothing';
-    const markup = normalizeColors(svg);
+    const markup = normalizeColors(normalizeMarkup(svg));
     if (fit === 'none') return [drawn[0], drawn[1], drawn[2], drawn[3], markup];
     const [sx, sy, sw, sh] = viewBox ?? drawn;
     if (!(sw > 0 || sh > 0)) return 'its box is empty';
@@ -462,7 +462,7 @@ export function decoration(output: ReturnType<Decorator['draw']>): {svg: string;
     if (issues.length) return issues.join('; ');
     const box = (typeof output === 'object' && output.box) || svgBounds(svg);
     if (!box) return undefined;
-    return {svg: normalizeColors(svg), box};
+    return {svg: normalizeColors(normalizeMarkup(svg)), box};
 }
 
 /** Removes every registration (for tests). */

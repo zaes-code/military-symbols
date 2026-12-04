@@ -53,7 +53,7 @@ export {
     type SymbolAtlas,
 } from './atlas.js';
 export {AMPLIFIER_SPECS, validateAmplifier, type AmplifierSpec, type AmplifierValue} from './amplifiers.js';
-export {LAYOUTS as AMPLIFIER_LAYOUTS, MAX_LENGTH as AMPLIFIER_MAX_LENGTH, type Amplifiers, type AreaOfUncertainty, type DeadReckoningTrailer, type PairingLine} from './amplifiers.js';
+export {LAYOUTS as AMPLIFIER_LAYOUTS, MAX_LENGTH as AMPLIFIER_MAX_LENGTH, type Amplifiers, type AreaOfUncertainty, type GraphicField, type DeadReckoningTrailer, type PairingLine} from './amplifiers.js';
 
 /** The standards a symbol can be drawn as. */
 export type SymbolStandard = '2525B' | '2525C' | '2525D' | '2525E' | 'APP-6D' | 'APP-6E';

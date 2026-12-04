@@ -9,7 +9,8 @@
  */
 import {GENC_COUNTRIES, gencCountry, parseSidc, type NumericSidc, type Problem} from '@zaes/sidc';
 import {getEntity} from '@zaes/sidc/catalog';
-import {AMPLIFIER_SPECS, FONT_SIZE, GAP, LAYOUTS, MAP_AMPLIFIERS, MAX_LENGTH, ROW, rowText, textSvg, textWidth, validateAmplifier, type AmplifierValue, type Amplifiers, type TextField, type TextStyle} from './amplifiers.js';
+import {clearOfFrame, SECTOR_TEXT_EXEMPT, templateModifier} from './sectorText.js';
+import {AMPLIFIER_SPECS, cutText, FONT_SIZE, GAP, LAYOUTS, MAP_AMPLIFIERS, MAX_LENGTH, ROW, rowText, textLength, textSvg, textWidth, validateAmplifier, type AmplifierValue, type Amplifiers, type TextField, type TextStyle} from './amplifiers.js';
 import {CONDITION_BAR, fillColor, identityColor, PART_FRAME_FILLS, unfilledColor, type ColorMode, type IdentityColors} from './colors.js';
 import {decoration, decorators, hostIcon, hostLayout, refreshExtensions, registeredEntity, type Box} from './extensions.js';
 import {ALWAYS_DASHED, baseContext, D_FRAME_SET, D_FRAME_SHAPE, FAMILY_KEY, FAMILY_SUFFIX, frameFamily, frameShapeOf, HQ_FLAGS_FOR_SHAPE, hqSetFor, jokerFakerHouse} from './frame.js';
@@ -100,6 +101,13 @@ export interface SymbolOptions {
     readonly condition?: 'slash' | 'bar';
     /** Draw the bounding octagon and its sector lines, as the standard's plates do (for checking drawings). */
     readonly octagonGuide?: boolean;
+    /**
+     * How the words of sectors 1 and 2 are lettered. `'template'` (the default) draws every word modifier
+     * at one size on one baseline per sector, centered, shrinking only a word too long for its sector;
+     * `'plate'` letters each as the standard's plate does, at its own size and height. Sea subsurface,
+     * missile and control measure point symbols are lettered as their plates in either case.
+     */
+    readonly sectorText?: 'template' | 'plate';
     /** Text and graphic amplifiers, by Table VI field letter, placed by the symbol's appendix figure. */
     readonly amplifiers?: Amplifiers;
     /** Draw AS (country) from SIDC positions 28–30 when `amplifiers.AS` is not given. Default true. */
@@ -112,6 +120,11 @@ export interface SymbolOptions {
     readonly textHaloColor?: string;
     /** Amplifier font family. Default `sans-serif`. */
     readonly font?: string;
+    /**
+     * Write amplifier text as given. By default it is written in upper case, as 5.3.7 says all text shall
+     * be ("All text shall be presented in upper case sans serif font").
+     */
+    readonly keepTextCase?: boolean;
     /**
      * Amplifier text size as a multiple of the standard's, from 0.5 to 2 (outside that, the nearest). The
      * columns' rows spread or close about the octagon's middle with it. Default 1.
@@ -250,7 +263,16 @@ const ink = (options: SymbolOptions): string => (options.darkBackground && !opti
 const halo = (options: SymbolOptions): string => (ink(options) === '#FFFFFF' ? '#000000' : '#ffffff');
 
 /** A string written into an SVG attribute: quotes made single (a CSS font list stays valid), markup dropped. */
-export const attrSafe = (v: string): string => v.replace(/"/g, "'").replace(/[<>]/g, '').replace(/&(?![a-zA-Z]+;|#\d+;)/g, '&amp;');
+export const attrSafe = (v: string): string =>
+    v
+        // eslint-disable-next-line no-control-regex -- the control characters are what is removed
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+        .replace(/"/g, "'")
+        .replace(/[<>]/g, '')
+        .replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
+
+/** The largest size drawn, in pixels. */
+const MAX_SIZE = 10000;
 
 /** Every string in an options object made safe to write into the SVG, at any depth. */
 function safeStrings(v: unknown): unknown {
@@ -282,6 +304,32 @@ function checkedOptions(given: SymbolOptions, problems: string[]): SymbolOptions
         problems.push(`lineWeight ${String(given.lineWeight)} is not a positive number: drawn at 1`);
         delete out.lineWeight;
     }
+    // A size past this many pixels draws nothing a screen can show, and its numbers overflow the SVG's.
+    if (positive(given.size) && given.size! > MAX_SIZE) {
+        problems.push(`size ${given.size} is more than ${MAX_SIZE} pixels: drawn at ${MAX_SIZE}`);
+        out.size = MAX_SIZE;
+    }
+    const nonNegative = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+    for (const [key, fallback] of [['outlineWidth', 'no outline'], ['minLineWidth', 'the default, 1.5'], ['textHalo', 'no halo']] as const) {
+        if (given[key] !== undefined && !nonNegative(given[key])) {
+            problems.push(`${key} ${String(given[key])} is not a finite number of 0 or more: drawn with ${fallback}`);
+            delete out[key];
+        }
+    }
+    if (given.fillOpacity !== undefined) {
+        const o = given.fillOpacity;
+        if (typeof o !== 'number' || !Number.isFinite(o)) {
+            problems.push(`fillOpacity ${String(o)} is not a number from 0 to 1: drawn opaque`);
+            delete out.fillOpacity;
+        } else if (o < 0 || o > 1) {
+            problems.push(`fillOpacity ${o} is not from 0 to 1: drawn at ${o < 0 ? 0 : 1}`);
+            out.fillOpacity = o < 0 ? 0 : 1;
+        }
+    }
+    if (given.colorMode !== undefined && !['light', 'medium', 'dark'].includes(given.colorMode)) {
+        problems.push(`colorMode ${JSON.stringify(given.colorMode)} is light, medium or dark: drawn light`);
+        delete out.colorMode;
+    }
     const aj = given.amplifiers?.AJ;
     if (aj && (!Number.isFinite(aj.direction) || !positive(aj.length))) {
         problems.push('AJ (speed leader) needs a finite direction and a positive length: not drawn');
@@ -298,7 +346,8 @@ function checkedOptions(given: SymbolOptions, problems: string[]): SymbolOptions
 export function renderSymbol(sidc: string, given: SymbolOptions = {}): RenderedSymbol {
     const parsed = parseSidc(sidc);
     const problems: string[] = parsed.problems.map((p: Problem) => `position ${p.position}: ${p.message}`);
-    const options = checkedOptions(given, problems);
+    // `null` options (JSON, a host passing "none") are the defaults, as `undefined` is.
+    const options = checkedOptions(given ?? {}, problems);
     if (!parsed.ok) return invalidSymbol(problems, options);
     if (parsed.sidc.kind !== 'numeric') {
         if (!letterConverter) return invalidSymbol([...problems, "a 2525C letter code: call use2525C(), in @zaes/military-symbols/2525c, to draw these"], options);
@@ -399,7 +448,7 @@ function compose(sidc: NumericSidc, given: SymbolOptions, problems: string[], ow
                 layers.push(iconLayer(f.line, f.dashes ? under : frameLine));
                 if (f.dashes) layers.push(iconLayer(f.dashes, frameLine));
                 if (f.bar) layers.push(iconLayer(f.bar, frameLine));
-            } else if (filled && options.icon === false) layers.push({svg: fillSvg(f.fill), box: [f.fill[0], f.fill[1], f.fill[2], f.fill[3]]});
+            } else if (filled && options.icon === false) layers.push(locationDot(fill));
             const letter = (contextLetter(context, sidc.standardIdentity) ?? '') + (f.mark ?? '');
             if (letter && options.frame !== false) layers.push(contextLetterLayer(letter, frameBox, frameLine));
         }
@@ -420,7 +469,7 @@ function compose(sidc: NumericSidc, given: SymbolOptions, problems: string[], ow
             frameBox = [frame[0], frame[1], frame[2], frame[3]];
             frameSvg = frame[4];
             if (options.frame !== false) layers.push({svg: under === '#FFFFFF' ? recolorFrame(frame[4], fill, fillOpacity, frameLine) : darkFrame(frame[4], fill, fillOpacity, frameLine), box: frameBox});
-            else if (filled && options.icon === false) layers.push({svg: fillOnly(frame[4], fill, fillOpacity), box: frameBox});
+            else if (filled && options.icon === false) layers.push(locationDot(fill));
             const letter = contextLetter(context, sidc.standardIdentity);
             if (letter && options.frame !== false) layers.push(contextLetterLayer(letter, frameBox, frameLine));
         }
@@ -442,6 +491,7 @@ function compose(sidc: NumericSidc, given: SymbolOptions, problems: string[], ow
         // The plain drawing, the frame family's full-frame variant, or a mine-warfare icon's alternative
         // form (Appendix H's second icon column, `_a`): asked for, or the only form (110600, 110700).
         const alternative = options.mineWarfare === 'alternative' && sidc.symbolSet === '36';
+        const sectorTemplate = options.sectorText !== 'plate' && !SECTOR_TEXT_EXEMPT.has(sidc.symbolSet);
         const variant = (key: string) => (hostIcon(standard, key)?.part ? host(key) : undefined) ?? (alternative ? part(`${key}_a`) : undefined) ?? part(key) ?? part(`${key}_${FAMILY_SUFFIX[family]}`) ?? part(`${key}_a`);
         // The unknown dimension (set 00) draws its "?" in every frame (Table I, 5.3.8): the icon of entity
         // 000000 there, where every other set's 000000 is its frame alone.
@@ -473,7 +523,7 @@ function compose(sidc: NumericSidc, given: SymbolOptions, problems: string[], ow
                 else if (!single) {
                     if (scale !== 'fit') problems.push(`iconScale ${scale}: ${entity?.name ?? 'this icon'} is drawn to its frame and keeps its standard size`);
                 } else {
-                    const shown = options.modifiers === false ? [] : [sidc.sector1 !== '00' ? 1 : 0, sidc.sector2 !== '00' ? 2 : 0].filter(Boolean);
+                    const shown = options.modifiers === false ? [] : [sidc.sector1 !== '00' || sidc.sector1Identifier !== '0' ? 1 : 0, sidc.sector2 !== '00' || sidc.sector2Identifier !== '0' ? 2 : 0].filter(Boolean);
                     const enlarged = enlargeIcon(icon, shown, scale);
                     icon = enlarged.icon;
                     if (enlarged.problem) problems.push(enlarged.problem);
@@ -494,9 +544,13 @@ function compose(sidc: NumericSidc, given: SymbolOptions, problems: string[], ow
             else problems.push(`no drawing for ${entity.name} (${sidc.symbolSet} ${sidc.entityCode})`);
         }
         const modifier = (sector: 1 | 2, code: string, identifier: string) => {
-            if (code === '00') return;
+            // 00 is Unspecified in a set's own table; in the common tables (identifier 1 or 2) it is a modifier.
+            if (code === '00' && identifier === '0') return;
             const key = identifier === '0' ? `${sidc.symbolSet}${code}${sector}` : `${identifier}${code}_${sector}`;
-            const m = variant(key);
+            const drawn = variant(key);
+            const lettered = drawn && sectorTemplate && !hostIcon(standard, key)?.part ? templateModifier(drawn, sector) : drawn;
+            // A drawing (not a word) kept clear of the frame's inside edge.
+            const m = lettered && sectorTemplate && frameSvg && !/<text\b/.test(lettered[4]) ? clearOfFrame(lettered, sector, frameSvg) : lettered;
             if (m) layers.push(iconLayer(m, iconLine, iconWhite));
             else problems.push(`no drawing for sector ${sector} modifier ${identifier === '0' ? '' : identifier}${code} of symbol set ${sidc.symbolSet}`);
         };
@@ -507,9 +561,7 @@ function compose(sidc: NumericSidc, given: SymbolOptions, problems: string[], ow
     }
 
     // Table XIV's last row: frame, fill and icon all off marks only the location.
-    if (options.frame === false && !filled && options.icon === false) {
-        layers.push({svg: `<circle cx="${OCTAGON.cx}" cy="${OCTAGON.cy}" r="14" fill="${frameLine}"/>`, box: [OCTAGON.cx - 14, OCTAGON.cy - 14, 28, 28]});
-    }
+    if (options.frame === false && !filled && options.icon === false) layers.push(locationDot(frameLine));
 
     // Mine warfare symbols take no amplifiers (5.3.7, H.7.1): neither the graphic ones of positions 8-10
     // nor any text.
@@ -551,6 +603,8 @@ function compose(sidc: NumericSidc, given: SymbolOptions, problems: string[], ow
     if (sidc.amplifyingDescriptor === '71' && shape !== '6')
         problems.push('the leadership amplifier (71) is used with dismounted individual symbols only (5.3.9): not drawn');
     else if (sidc.amplifyingDescriptor !== '00' && !mineWarfare) {
+        const misplaced = descriptorProblem(sidc.symbolSet, sidc.amplifyingDescriptor);
+        if (misplaced) problems.push(misplaced);
         const amp = part(FAMILY_KEY[family] + sidc.amplifyingDescriptor);
         if (amp) layers.push(iconLayer(amp, frameLine));
         else problems.push(`no drawing for amplifying descriptor ${sidc.amplifyingDescriptor}`);
@@ -583,7 +637,41 @@ function compose(sidc: NumericSidc, given: SymbolOptions, problems: string[], ow
 
     decorate(sidc, options, layers, {frame: frameBox, icon: iconBox, anchor, colors: {fill, frame: frameLine, icon: iconLine}}, problems, extensions);
 
-    return toSvg(layers, anchor, options, problems, fields, extensions);
+    const rendered = toSvg(layers, anchor, options, problems, fields, extensions);
+    SYMBOL_SETS.set(rendered, sidc.symbolSet);
+    return rendered;
+}
+
+/** The symbol set each rendered symbol was drawn as, for `amplifierFields` (a letter code's converted set). */
+const SYMBOL_SETS = new WeakMap<RenderedSymbol, string>();
+
+/** Table VI's symbol sets for the amplifiers drawn on the map: AH and AI (AK names none: every framed one). */
+const MAP_FIELD_SETS: Readonly<Record<string, readonly string[] | undefined>> = {
+    AH: ['01', '05', '10', '15', '20', '25', '27', '30', '35', '40'],
+    AI: ['01', '05', '10', '15', '20', '25', '27', '30', '35', '40'],
+};
+
+/**
+ * Table XIV's location dot (rows 7 and 8): the fill's color with the fill on, the frame's with all off.
+ * 5.3.11: a symbol shown as a dot is at least 0.15L across (L, the octagon's height).
+ */
+function locationDot(color: string): Layer {
+    const r = Math.ceil(OCTAGON.height * 0.15 * 5) / 10;
+    return {svg: `<circle cx="${OCTAGON.cx}" cy="${OCTAGON.cy}" r="${r}" fill="${color}"/>`, box: [OCTAGON.cx - r, OCTAGON.cy - r, 2 * r, 2 * r]};
+}
+
+/**
+ * Where Table VI and 5.3.7 give an amplifying descriptor no place, said so (the mark is still drawn): an
+ * echelon (field B) on units, civilian organizations, control measures and cyberspace, and the air and
+ * space figures (C-2, D-3); mobility (field R, 5.3.7.10: "only used for equipment"; Table VI lists set 10)
+ * on equipment; a towed array (5.3.7.13.5) on sea surface and subsurface.
+ */
+function descriptorProblem(symbolSet: string, descriptor: string): string | undefined {
+    if (symbolSet === '00') return undefined;
+    const kind = /^(1[1-8]|2[1-6])$/.test(descriptor) ? 'echelon' : /^(3[1-7]|4[12]|5[12])$/.test(descriptor) ? 'mobility' : /^6[12]$/.test(descriptor) ? 'towed array' : undefined;
+    const sets: Readonly<Record<string, readonly string[]>> = {echelon: ['01', '05', '10', '11', '25', '60'], mobility: ['10', '15'], 'towed array': ['30', '35']};
+    if (!kind || sets[kind].includes(symbolSet)) return undefined;
+    return `Table VI gives symbol set ${symbolSet} no ${kind} amplifier (${descriptor}): drawn as given`;
 }
 
 /**
@@ -604,8 +692,7 @@ function amplify(
     extensions: string[],
 ): void {
     const given = options.amplifiers ?? {};
-    const values: Partial<Record<TextField, string>> = {};
-    for (const [k, v] of Object.entries(given)) if (typeof v === 'string') values[k as TextField] = v;
+    const values = textValues(given, options, problems);
     if (values.AS === undefined && options.countryFromCode !== false && sidc.country !== '000') {
         const country = gencCountry(sidc.country);
         if (country) values.AS = country.trigraph;
@@ -623,11 +710,13 @@ function amplify(
     // A host layout is named once it places something: the standard's figure would have looked the same otherwise.
     let wrote = false;
     const layout = custom?.layout ?? standardLayout;
-    // The fields this frame has a place for: its figure's columns, C over air and space, AA in the frame,
-    // the engagement bar, and the direction of movement and speed leader.
-    fields.push(...layout.left.flat(), ...layout.right.flat(), ...(layout.top ?? []), 'AA', 'AO', 'Q', 'AJ');
+    // The fields this frame has a place for: its figure's columns, C over air and space, and those of AA in
+    // the frame, the engagement bar, the direction of movement and the speed leader its figure has.
+    const graphics = layout.graphics ?? ['AA', 'AO', 'Q', 'AJ'];
+    fields.push(...layout.left.flat(), ...layout.right.flat(), ...(layout.top ?? []), ...graphics);
+    if (given.Q !== undefined && typeof given.Q !== 'number') problems.push(`field Q (direction of movement) is a number of degrees, not ${JSON.stringify(given.Q)}: not drawn`);
     unplacedFields(given, fields, custom ? `the registered layout "${custom.name}"` : `this symbol's placement figure (${FIGURES[shape ?? '0'] ?? FIGURES['0']})`, problems);
-    invalidValues(given, fields, problems);
+    invalidValues(given, fields, problems, false, !options.keepTextCase);
     const [fx, fy, fw, fh] = frameBox ?? [OCTAGON.x, OCTAGON.y, OCTAGON.width, OCTAGON.height];
     const leftEdge = Math.min(fx, OCTAGON.x) - GAP;
     const rightEdge = Math.max(fx + fw, OCTAGON.x + OCTAGON.width) + GAP;
@@ -655,7 +744,7 @@ function amplify(
     if (custom && wrote) extensions.push(`layout:${custom.name}`);
 
     // A special C2 headquarters' name, inside the frame (5.3.7.12, figure 14).
-    if (values.AA) {
+    if (values.AA?.trim() && graphics.includes('AA')) {
         const text = rowText(['AA'], values, problems);
         layers.push({svg: textSvg(OCTAGON.cx, OCTAGON.cy + size * 0.35, text, 'middle', style, size, false), box: [OCTAGON.cx - textWidth(text, size) / 2, OCTAGON.cy - size, textWidth(text, size), size * 1.3]});
     }
@@ -670,7 +759,7 @@ function amplify(
             top = b - size;
         }
     }
-    if (values.AO) {
+    if (values.AO?.trim() && graphics.includes('AO')) {
         const text = rowText(['AO'], values, problems);
         const w = Math.max(textWidth(text, size * 0.85) + 24, 120);
         const bar = ROW * ts;
@@ -686,7 +775,7 @@ function amplify(
 
     // Direction of movement (5.3.7.9): land symbols an angled arrow down from the bottom of the frame
     // (from the foot of a headquarters staff), everything else an arrow from the center.
-    if (typeof given.Q === 'number' && Number.isFinite(given.Q)) {
+    if (typeof given.Q === 'number' && Number.isFinite(given.Q) && graphics.includes('Q')) {
         const isHq = anchor.y > OCTAGON.cy + 1;
         let start: {x: number; y: number};
         let stem = '';
@@ -700,7 +789,7 @@ function amplify(
     }
 
     // Speed leader (5.3.7.13.3): a line from the center, its length given in pixels.
-    if (given.AJ && Number.isFinite(given.AJ.direction) && given.AJ.length > 0) {
+    if (given.AJ && Number.isFinite(given.AJ.direction) && given.AJ.length > 0 && graphics.includes('AJ')) {
         const len = given.AJ.length / scale;
         const r = (given.AJ.direction * Math.PI) / 180;
         const end = {x: OCTAGON.cx + Math.sin(r) * len, y: OCTAGON.cy - Math.cos(r) * len};
@@ -718,8 +807,7 @@ function amplify(
  */
 function amplifyPoint(sidc: NumericSidc, iconBox: readonly [number, number, number, number] | undefined, iconSvg: string | undefined, layers: Layer[], options: SymbolOptions, problems: string[], fieldsOut: string[]): void {
     const given = options.amplifiers ?? {};
-    const values: Partial<Record<TextField, string>> = {};
-    for (const [k, v] of Object.entries(given)) if (typeof v === 'string') values[k as TextField] = v;
+    const values = textValues(given, options, problems);
     const template = POINT_TEMPLATES_2525E[sidc.entityCode];
     // N, the hostile indicator, is "ENY" on a hostile control measure whose template has it.
     const hostile = sidc.standardIdentity === '5' || sidc.standardIdentity === '6';
@@ -747,9 +835,11 @@ function amplifyPoint(sidc: NumericSidc, iconBox: readonly [number, number, numb
           ];
     const used = new Set<string>();
     for (const [field] of fields) if (!fieldsOut.includes(field)) fieldsOut.push(field);
+    // AP1, the target number's extension, is written after AP wherever AP has a place (Table VI).
+    if (fieldsOut.includes('AP')) fieldsOut.splice(fieldsOut.indexOf('AP') + 1, 0, 'AP1');
     // N is written for a hostile point, not given; every other field must have a place.
     unplacedFields(given, fieldsOut, "this control measure's template", problems, ['N']);
-    invalidValues(given, fieldsOut, problems, true);
+    invalidValues(given, fieldsOut, problems, true, !options.keepTextCase);
     for (const [field, fx, fy, align] of fields) {
         if (used.has(field)) continue;
         used.add(field);
@@ -762,9 +852,11 @@ function amplifyPoint(sidc: NumericSidc, iconBox: readonly [number, number, numb
             continue;
         }
         // T1 on a point is its servicing unit, seven characters at most (Table VI); on a line, thirty.
-        const pointValues = field === 'T1' && (values.T1 ?? '').length > POINT_T1_LENGTH ? {...values, T1: values.T1!.slice(0, POINT_T1_LENGTH)} : values;
+        const pointValues = field === 'T1' && textLength(values.T1 ?? '') > POINT_T1_LENGTH ? {...values, T1: cutText(values.T1!, POINT_T1_LENGTH)} : values;
         if (pointValues !== values) problems.push(`field T1 is longer than Table VI's ${POINT_T1_LENGTH} characters for a point; cut`);
-        const text = field in MAX_LENGTH ? rowText([field as TextField], pointValues, problems) : (values[field as TextField] ?? '');
+        let text = field in MAX_LENGTH ? rowText([field as TextField], pointValues, problems) : (values[field as TextField] ?? '');
+        const extension = field === 'AP' && text ? rowText(['AP1'], values, problems).replace(/^-/, '') : '';
+        if (extension) text = `${text}-${extension}`;
         if (!text) continue;
         const x = box[0] + fx * box[2];
         const y = box[1] + fy * box[3] + size * 0.35;
@@ -780,15 +872,36 @@ function amplifyPoint(sidc: NumericSidc, iconBox: readonly [number, number, numb
 /** Table VI: T1 on a point (its purpose or servicing unit) is at most seven characters. */
 const POINT_T1_LENGTH = 7;
 
-/** Says which given values Table VI does not allow: off its list, out of its format, or not a country. */
-function invalidValues(given: Amplifiers, placed: readonly string[], problems: string[], point = false): void {
-    for (const [field, value] of Object.entries(given)) {
-        if (typeof value !== 'string' || value === '' || !placed.includes(field)) continue;
+/**
+ * Says which given values Table VI does not allow: off its list, out of its format, or not a country. The
+ * value is judged as it is drawn: in upper case unless the case is kept.
+ */
+function invalidValues(given: Amplifiers, placed: readonly string[], problems: string[], point = false, upper = false): void {
+    for (const [field, raw] of Object.entries(given)) {
+        if (typeof raw !== 'string' || raw === '' || !placed.includes(field)) continue;
+        const value = upper ? raw.toUpperCase() : raw;
         // Over-long values are cut and said so where they are written; here, everything else.
         const capped = MAX_LENGTH[field as TextField] ?? (point && field === 'T1' ? POINT_T1_LENGTH : undefined);
-        const why = validateAmplifier(field, capped && value.length > capped ? value.slice(0, capped) : value);
+        const why = validateAmplifier(field, capped && textLength(value) > capped ? cutText(value, capped) : value, {point});
         if (why && !why.includes('at most')) problems.push(`field ${field} "${value}": ${why}`);
     }
+}
+
+/**
+ * The text fields given, as written: upper case unless `keepTextCase` (5.3.7), and a value that is not
+ * text reported and left out (it once vanished in silence).
+ */
+function textValues(given: Amplifiers, options: SymbolOptions, problems: string[]): Partial<Record<TextField, string>> {
+    const values: Partial<Record<TextField, string>> = {};
+    for (const [k, v] of Object.entries(given)) {
+        if (k === 'Q' || k === 'AJ' || (MAP_AMPLIFIERS as readonly string[]).includes(k) || v === undefined || v === null) continue;
+        if (typeof v !== 'string') {
+            problems.push(`field ${k} is text, not ${typeof v}: not drawn`);
+            continue;
+        }
+        values[k as TextField] = options.keepTextCase ? v : v.toUpperCase();
+    }
+    return values;
 }
 
 /** The placement figure each frame shape's amplifiers follow (Table A-LX), named in a problem. */
@@ -1075,13 +1188,6 @@ function darkFrame(svg: string, fill: string, opacity: number, line: string): st
 /** A frame mark's black: a near-black fill, or a shape with no fill of its own. */
 const FRAME_MARK = /fill="#000(?:000|710)"|<(path|polygon|polyline|circle|ellipse|rect)(?![^>]*\bfill=)/g;
 
-/** The frame's fill with no outline (Table XIV: frame off, fill on). */
-function fillOnly(svg: string, fill: string, opacity: number): string {
-    // A dashed or dotted frame's marks are filled shapes (`data-frame-line`): they are its outline, so they go.
-    const outlineless = svg.replace(/<path [^>]*data-frame-line="true"[^>]*\/>/g, '');
-    return recolorFrame(outlineless, fill, opacity, 'none').replace(/stroke-width="[\d.]+"/g, 'stroke-width="0"');
-}
-
 /** Table XI's bar: under the frame, its width, a quarter of the octagon's height deep (read off the plate). */
 function conditionBar(frame: readonly [number, number, number, number], color: string, line: string): Layer {
     const [x, y, w, h] = frame;
@@ -1295,7 +1401,8 @@ let countryValues: readonly AmplifierValue[] | undefined;
  */
 export function amplifierFields(sidc: string, options: Pick<SymbolOptions, 'standard' | 'letterStandard'> = {}): readonly AmplifierField[] {
     const r = renderSymbol(sidc, {standard: options.standard, letterStandard: options.letterStandard, size: 20});
-    const point = !r.fields.includes('AJ');
+    const set = SYMBOL_SETS.get(r);
+    const point = set === '25';
     const out: AmplifierField[] = r.fields.map((field) => {
         if (field === 'Q' || field === 'AJ') return {field, kind: 'graphic', title: GRAPHIC_TITLES[field]};
         const spec = AMPLIFIER_SPECS[field as TextField];
@@ -1303,7 +1410,11 @@ export function amplifierFields(sidc: string, options: Pick<SymbolOptions, 'stan
         const values = field === 'AS' ? (countryValues ??= GENC_COUNTRIES.map((c) => ({value: c[1], label: `${c[1]} ${c[3]}`}))) : spec?.values;
         return {field, kind: 'text', ...(spec ? {title: spec.title} : {}), ...(maxLength ? {maxLength} : {}), ...(values ? {values} : {}), ...(spec?.format ? {format: spec.format} : {})};
     });
-    // A framed symbol (one with a speed leader; points have none) is a track the map can draw them for.
-    if (!point) for (const field of MAP_AMPLIFIERS) out.push({field, kind: 'map', title: GRAPHIC_TITLES[field]});
+    // The map draws them for a drawn symbol whose set Table VI gives them (AK: any framed symbol; mine warfare takes none, H.7.1).
+    if (set && set !== '36' && r.width > 0)
+        for (const field of MAP_AMPLIFIERS) {
+            const sets = MAP_FIELD_SETS[field];
+            if (sets ? sets.includes(set) : !point) out.push({field, kind: 'map', title: GRAPHIC_TITLES[field]});
+        }
     return out;
 }

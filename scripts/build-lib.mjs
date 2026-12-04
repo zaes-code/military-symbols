@@ -31,7 +31,7 @@ const SIDC = (s) => s === '@zaes/sidc' || s === '@zaes/sidc/catalog';
 
 /** Each package, in build order, its entries (subpaths of dist/<format>/), and what a built file may import. */
 const PACKAGES = [
-    {dir: 'sidc', entries: {'': () => false, catalog: (s) => s === '@zaes/sidc', '2525c': () => false}},
+    {dir: 'sidc', entries: {'': () => false, catalog: (s) => s === '@zaes/sidc', '2525c': () => false, cot: () => false}},
     {
         dir: 'military-symbols',
         // The root draws SVG on its own; the map family and its renderers and editor sit on the engine.

@@ -46,3 +46,21 @@ describe('symbol atlas', () => {
         expect(deckIconMapping(atlas)[codes[2]]).toMatchObject({x: e.x, y: e.y, anchorX: e.anchorX, anchorY: e.anchorY, mask: false});
     });
 });
+
+describe('atlas limits', () => {
+    const many = (n: number) => Array.from({length: n}, (_, i) => ({id: `k${i}`, sidc: codes[i % codes.length]!, options: {amplifiers: {T: `U${i}`}}}));
+
+    it('packs about square, inside a GPU texture, where a fixed 2048 width ran to 25,643 pixels', () => {
+        const canvas = fakeCanvas();
+        buildSymbolAtlas(many(3000), {pixelRatio: 2, canvas});
+        expect(canvas.width).toBeLessThanOrEqual(16384);
+        expect(canvas.height).toBeLessThanOrEqual(16384);
+        expect(canvas.height / canvas.width).toBeLessThan(2);
+    });
+
+    it('throws past its largest side, and when the canvas gives no 2D context', () => {
+        expect(() => buildSymbolAtlas(many(400), {pixelRatio: 2, maxSide: 512, canvas: fakeCanvas()})).toThrow(/past 512/);
+        const dead = {width: 0, height: 0, getContext: () => null} as unknown as OffscreenCanvas;
+        expect(() => buildSymbolAtlas(codes, {canvas: dead})).toThrow(/no 2D context/);
+    });
+});

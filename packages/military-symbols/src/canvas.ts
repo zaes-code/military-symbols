@@ -10,6 +10,7 @@
  */
 import {svgDataUri} from './provider.js';
 import {renderSymbol, type RenderedSymbol, type SymbolOptions} from './render.js';
+import {parseTransform} from './svgBounds.js';
 
 /** The 2D context calls the symbol is drawn with: a page's canvas, an OffscreenCanvas, or a Node canvas with Path2D. */
 export type SymbolCanvasContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -95,18 +96,9 @@ function paintOf(a: Record<string, string>, inherited: Paint): Paint {
 /** An SVG transform attribute applied to the context. */
 function applyTransform(ctx: SymbolCanvasContext, value: string | undefined): void {
     if (!value) return;
-    for (const [, name, args] of value.matchAll(/([a-zA-Z]+)\s*\(([^)]*)\)/g)) {
-        const a = args.split(/[\s,]+/).filter(Boolean).map(Number);
-        if (name === 'translate') ctx.translate(a[0] ?? 0, a[1] ?? 0);
-        else if (name === 'scale') ctx.scale(a[0] ?? 1, a[1] ?? a[0] ?? 1);
-        else if (name === 'matrix' && a.length === 6) ctx.transform(a[0], a[1], a[2], a[3], a[4], a[5]);
-        else if (name === 'rotate') {
-            const [cx, cy] = [a[1] ?? 0, a[2] ?? 0];
-            ctx.translate(cx, cy);
-            ctx.rotate(((a[0] ?? 0) * Math.PI) / 180);
-            ctx.translate(-cx, -cy);
-        }
-    }
+    // The transform reader the SVG's box and the map use (skew included), so the three draw alike.
+    const [a, b, c, d, e, f] = parseTransform(value);
+    ctx.transform(a, b, c, d, e, f);
 }
 
 /** A shape's outline, or undefined for an element that draws none. */

@@ -14,14 +14,85 @@ the npm publish dates — when a version actually became installable.
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-03
+
+Amplifiers and display options as MIL-STD-2525E's tables give them, sector words lettered alike, the common
+modifiers coded 00, faster moves on the maps, and `@zaes/sidc` 1.0. Needs `@zaes/symbology-engine` and
+`@zaes/symbology-editor` 0.8.0 and `@zaes/sidc` 1.0.0.
+
+### Added
+
+- **`sectorText`**: `'template'` (default) letters sector 1 and 2 word modifiers alike; `'plate'` draws each word
+  where and at the size its plate does.
+- The `GraphicField` type is exported with the amplifier layouts.
+
 ### Changed
+
+- **Sector 1 and 2 word modifiers are lettered alike**: one size and one baseline per sector, centered, a word
+  shrinking only when it is too long for its sector. The medical modifiers (set beside the main icon), the vertical
+  sectors of sets 02 and 06, set 25, and words that belong to an icon (RRC, IED, CAMP, FAC, LDR) keep their plates'
+  lettering.
+- **Graphic sector modifiers drawn against the octagon's edge stay inside the frame**: 6 units clear of the frame
+  line, moved inward first and made smaller only where their sector has no room.
 
 - **The npm page links to the source, the documentation and the issue tracker** (`repository`, `homepage`, `bugs`).
 - **Moving symbols on the maps cost less.** Each symbol's image key is made once and kept while it only moves,
   the amplifiers measured on the ground are looked for before the symbol's location is projected, and a move does no
   bracket bookkeeping when there are no units at one location. With 30,000 units moving on MapLibre, frame rates
   while moving rose about 12% and the main thread's work per update fell by about a third, the most with
-  the next `@zaes/symbology-engine` release, which sends a moved symbol to MapLibre as its position alone.
+  `@zaes/symbology-engine` 0.8.0, which sends a moved symbol to MapLibre as its position alone.
+- **Converting symbols for the maps is faster**: the nesting of an icon's outlines is found once per drawing and
+  boxes rule most pairs out. 20 labelled agricultural installations: 1.55 s to 0.09 s; the slowest symbol 77 ms to 27 ms.
+  The marks drawn are the same.
+- **AA, AO, Q and AJ only where MIL-STD-2525E Table VI and the placement figures put them** (`amplifierFields` and
+  `renderSymbol`): AA on land units and installations; the engagement bar on air, space, land unit, sea surface and
+  subsurface tracks; the speed leader on air, sea and activities (land units and equipment use the direction of
+  movement); no direction of movement on cyberspace. Given elsewhere, they are reported as having no place, as any
+  other field is. AH and AI are offered for the symbol sets Table VI gives them, set-25 points included.
+- **Amplifier text is written in upper case** (5.3.7, "All text shall be presented in upper case"); `keepTextCase: true`
+  writes it as given.
+- **Table XIV**: frame off, fill on, icon off draws a dot in the fill's color, not the whole fill; the location dot is
+  0.15 of the octagon across (5.3.11).
+- **Echelon, mobility and towed array marks on a symbol set Table VI does not give them** are reported (still drawn).
+- **Validation follows 5.3.7's own forms**: speeds with decimals and MPS (`18.75 KTS`, `974.5MPS`), flight levels with
+  a space and pressure settings (`FL 290`, `QNE`), depths (`-3576FT AMSL`), the short date-time group, AIS for P, and a
+  stage alone in the engagement bar (`MBE`). `validateAmplifier` takes `{point: true}` for a point's 7-character T1.
+- **The atlas packs about square** and throws past `maxSide` (default 16384, a common GPU texture limit) or when the
+  canvas gives no 2D context, where it made a canvas taller than a GPU takes, or returned an empty atlas.
+- `MilitaryCollection.replace(id, feature)` replaces a symbol in place, keeping its pairing lines and bracket place.
+
+### Fixed
+
+- **Common sector modifiers coded 00 are drawn**: sector 1's Unmanned Aircraft and sector 2's Airborne (identifiers 1
+  and 2, code 00) were skipped without a word, as if Unspecified. Icon enlargement counts them as a shown modifier.
+- **Supply class and other full-frame words over a line** (Class I, II, IV, MAT, MULT, CA) keep the plate's gap above
+  the line in every frame; Financial Exchange's $ bar runs through the middle of its S; the set-25 mine modifiers'
+  dashed lines start and end on a whole dash; Suspicious Activity's question mark sits clear of the friend frame.
+- **A pairing line between symbols drawn off the ground** (on 3D leader lines) runs from location to location, where
+  the leaders meet the ground; it started a staff's height north of a headquarters' location. On a flat map it still
+  runs frame center to frame center (5.3.7.13.4). Needs `@zaes/symbology-engine` 0.8.0.
+- **Undo after deleting a unit in a bracket, a bracket or a pairing line's target** brings it back in one step: the
+  bracket and links were cut after the change, so the step saved a half-done state and undo never restored the unit.
+- **Table XI's "full to capacity" bar** is RGB 0, 168, 255, as the table prints it, not pure blue.
+- **H1 is at most 3 characters** (Table VI), not 20.
+- **AP1** (target number extension, written `AB1234-01`) and **T2** (controlling headquarters) are amplifier fields.
+- **Text that made the SVG malformed** is cleaned: control characters, half a character pair cut at a field's length
+  (an emoji at the 30th character of T), and named entities in string options (`font: 'Arial&nbsp;'`).
+- **Option values that wrote `NaN`, `Infinity` or `undefined` into the SVG** (`outlineWidth`, `minLineWidth`,
+  `textHalo`, a huge `size`, an unknown `colorMode`, `fillOpacity` outside 0-1) are reported and replaced.
+- **A non-text amplifier value or a Q that is not a number** is reported, not dropped in silence; blank text takes no row.
+- **Saved symbols**: an AK, AH or AI saved as text no longer throws when painted (Leaflet and ArcGIS ground lines
+  included); a direction saved as text is read; an array of amplifiers is not read as fields; a feature without
+  `properties.military` is refused with a message.
+- **The maps refuse 2525C line, area and METOC letter codes**, which placed an invisible, unselectable symbol.
+- **A pairing line to a unit in a bracket ends on that unit**, not on the bracket's location, as 2525E 5.3.7.13.4
+  draws it. `configureMilitarySymbols({pairingToGroup: 'location'})` ends it at the bracket's location instead.
+- **A file with nested brackets, a unit in two brackets or units away from their bracket** opens as the API makes them;
+  a pairing line whose target is not in the file loses its link.
+- **Host drawings draw alike on the map, the canvas and the SVG**: single-quoted attributes, `px` lengths, numeric
+  character references and `skewX`/`skewY` are read by all three.
+- The maps' glyph cache drops the least recently drawn glyph, not the oldest; picking and moving cost less (cached
+  look keys and code checks; a bracket elsewhere no longer slows every update).
 
 ## [0.8.0] — 2026-11-23
 

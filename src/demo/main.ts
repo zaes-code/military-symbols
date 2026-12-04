@@ -532,8 +532,7 @@ function applySelection(): void {
     const feature = collection.get(id);
     if (feature && sidc !== feature.properties.military.name && isMilitarySidc(sidc)) {
         const replacement = {...feature, properties: {military: {...feature.properties.military, name: sidc}}};
-        collection.remove(id);
-        const newId = collection.add(replacement);
+        const newId = collection.replace(id, replacement);
         editor?.select(newId);
     }
     showSelection();
@@ -707,6 +706,7 @@ function applyDisplay(): void {
         amplifiers: $<HTMLInputElement>('show-amplifiers').checked,
         fullSizeScale: Number($<HTMLSelectElement>('full-size-scale').value),
         stackUnits: $<HTMLInputElement>('stack-units').checked,
+        pairingToGroup: $<HTMLInputElement>('pairing-to-unit').checked ? 'unit' : 'location',
         display: {
             colorMode: $<HTMLSelectElement>('color-mode').value as ColorMode,
             frame: $<HTMLInputElement>('show-frame').checked,
@@ -956,7 +956,7 @@ function dismissWelcome(): void {
 // ── remembered settings ─────────────────────────────────────────────────────────────────────────
 
 /** The Display card's controls, remembered in this browser between visits. */
-const DISPLAY_CONTROLS = ['theme', 'engine', 'color-mode', 'hq-staff', 'full-size-scale', 'text-scale', 'text-backdrop', 'text-color-mode', 'text-color', 'halo-color-mode', 'halo-color', 'box-color-mode', 'box-color', 'box-border-mode', 'box-border', 'box-opacity', 'stack-units', 'size', 'show-frame', 'show-fill', 'show-icon', 'show-amplifiers', 'unfilled', 'bars', 'icon-scale', 'leader-lines', 'handle-style', 'handle-rotate', 'handle-resize', 'handle-land-only', ...Object.keys(HANDLE_COLORS), 'custom-icons-on', 'custom-layout', 'custom-readiness', 'custom-colors'];
+const DISPLAY_CONTROLS = ['theme', 'engine', 'color-mode', 'hq-staff', 'full-size-scale', 'text-scale', 'text-backdrop', 'text-color-mode', 'text-color', 'halo-color-mode', 'halo-color', 'box-color-mode', 'box-color', 'box-border-mode', 'box-border', 'box-opacity', 'stack-units', 'pairing-to-unit', 'size', 'show-frame', 'show-fill', 'show-icon', 'show-amplifiers', 'unfilled', 'bars', 'icon-scale', 'leader-lines', 'handle-style', 'handle-rotate', 'handle-resize', 'handle-land-only', ...Object.keys(HANDLE_COLORS), 'custom-icons-on', 'custom-layout', 'custom-readiness', 'custom-colors'];
 const DISPLAY_KEY = 'military-symbols-sample:display';
 
 function saveDisplay(): void {
@@ -1200,7 +1200,7 @@ $('tilt-up').addEventListener('click', () => engine?.tilt?.(15));
 $('tilt-down').addEventListener('click', () => engine?.tilt?.(-15));
 $('reset-north').addEventListener('click', () => engine?.resetNorth?.());
 $('leader-lines').addEventListener('change', () => engine?.setLeaderLines?.($<HTMLInputElement>('leader-lines').checked));
-for (const id of ['size', 'show-amplifiers', 'color-mode', 'hq-staff', 'full-size-scale', 'text-scale', 'text-backdrop', 'text-color-mode', 'text-color', 'halo-color-mode', 'halo-color', 'box-color-mode', 'box-color', 'box-border-mode', 'box-border', 'box-opacity', 'stack-units', 'show-frame', 'show-fill', 'show-icon', 'unfilled', 'bars', 'icon-scale']) $(id).addEventListener('input', applyDisplay);
+for (const id of ['size', 'show-amplifiers', 'color-mode', 'hq-staff', 'full-size-scale', 'text-scale', 'text-backdrop', 'text-color-mode', 'text-color', 'halo-color-mode', 'halo-color', 'box-color-mode', 'box-color', 'box-border-mode', 'box-border', 'box-opacity', 'stack-units', 'pairing-to-unit', 'show-frame', 'show-fill', 'show-icon', 'unfilled', 'bars', 'icon-scale']) $(id).addEventListener('input', applyDisplay);
 $('size').addEventListener('input', () => ($('size-value').textContent = `${$<HTMLInputElement>('size').value} px`));
 for (const id of ['custom-icons-on', 'custom-layout', 'custom-readiness']) $(id).addEventListener('change', applyCustom);
 $('code-size').addEventListener('change', applyCodeSize);

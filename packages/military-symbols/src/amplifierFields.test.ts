@@ -28,6 +28,7 @@ const EXAMPLES: Readonly<Record<string, string>> = {
     AE: '30',
     AO: 'R:ENG-GN',
     AP: 'AB1234',
+    AP1: '01',
 };
 
 /** A value that is this field's alone and valid for it: its first listed value, a format example, or its own letters. */
@@ -61,7 +62,9 @@ function check(code: string): string[] {
     const amplifiers: Record<string, string> = Object.fromEntries(text.map((f) => [f.field, token(f)]));
     const r = renderSymbol(code, {amplifiers});
     const drawn = texts(r.svg);
-    for (const f of text) if (!drawn.some((t) => t.includes(` ${token(f)} `))) failures.push(`${code}: offers ${f.field} but does not draw it`);
+    // AP1 is written after AP, as one: AB1234-01 (Table VI).
+    const written = (f: AmplifierField) => (f.field === 'AP' && amplifiers.AP1 ? `${token(f)}-${amplifiers.AP1}` : f.field === 'AP1' ? `${amplifiers.AP}-${token(f)}` : token(f));
+    for (const f of text) if (!drawn.some((t) => t.includes(` ${written(f)} `))) failures.push(`${code}: offers ${f.field} but does not draw it`);
     const unplaced = r.problems.filter((p) => /has no place for|longer than Table VI|^field /.test(p));
     if (unplaced.length) failures.push(`${code}: ${unplaced.join('; ')}`);
     // A point does not offer a letter its own drawing writes: that is the symbol's text, not a field.
@@ -100,7 +103,9 @@ describe('amplifierFields: what is offered is drawn, and nothing is dropped in s
     it("lists a land unit's fields as Figure E-3 does, with Table VI's lengths, and no point fields", () => {
         const fields = amplifierFields('130310000012110000000000000000');
         const names = fields.map((f) => f.field);
-        expect(names).toEqual(expect.arrayContaining(['W', 'X', 'Y', 'V', 'AD', 'AE', 'C', 'T', 'Z', 'F', 'AS', 'G', 'AQ', 'H', 'AF', 'M', 'J', 'K', 'L', 'P', 'Q', 'AJ']));
+        expect(names).toEqual(expect.arrayContaining(['W', 'X', 'Y', 'V', 'AD', 'AE', 'C', 'T', 'Z', 'F', 'AS', 'G', 'AQ', 'H', 'AF', 'M', 'J', 'K', 'L', 'P', 'Q', 'AA', 'AO']));
+        // Table VI: "Land units and equipment use the Direction of Movement and Speed amplifiers" (no AJ).
+        expect(names).not.toContain('AJ');
         expect(names).not.toContain('T1');
         expect(names).not.toContain('W1');
         expect(fields.find((f) => f.field === 'F')?.maxLength).toBe(1);
@@ -151,5 +156,20 @@ describe('Table VI values and formats', () => {
         expect(r.problems).toEqual(expect.arrayContaining([expect.stringMatching(/^field W "1"/), 'field AS "XXX": AS (Country) is a GENC three-letter country code']));
         expect(r.problems.some((p) => p.startsWith('field K'))).toBe(false);
         expect(r.svg).toContain('>1<');
+    });
+});
+
+describe('values judged as drawn', () => {
+    it('reports no bad format for lower case drawn upper case, and still does when the case is kept', () => {
+        const land = '10031000001211000000';
+        const problems = (keepTextCase: boolean) => renderSymbol(land, {amplifiers: {W: '141200znov2026', AS: 'usa'}, keepTextCase}).problems.join(' | ');
+        expect(problems(false)).not.toMatch(/field (W|AS) /);
+        expect(problems(true)).toMatch(/field W /);
+    });
+
+    it('takes a target number extension of two or three digits', () => {
+        expect(validateAmplifier('AP1', '01')).toBeUndefined();
+        expect(validateAmplifier('AP1', '123')).toBeUndefined();
+        expect(validateAmplifier('AP1', '1234')).toBeDefined();
     });
 });

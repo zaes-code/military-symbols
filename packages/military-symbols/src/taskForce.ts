@@ -124,7 +124,7 @@ function outlines(svg: string): [number, number][][] {
 }
 
 /** The highest point of a frame's outline at `x`, or undefined where it has none. */
-export function frameTopAt(frameSvg: string, x: number): number | undefined {
+function frameTopAt(frameSvg: string, x: number): number | undefined {
     let top: number | undefined;
     for (const pts of outlines(frameSvg))
         for (let k = 1; k < pts.length; k++) {
@@ -134,6 +134,29 @@ export function frameTopAt(frameSvg: string, x: number): number | undefined {
             if (top === undefined || y < top) top = y;
         }
     return top;
+}
+
+/**
+ * The inside edges of a frame's outline at `x`: the outline's highest and lowest points there, moved in
+ * by half its line. Only the outline (the frame's widest line) counts, not marks drawn beside it.
+ */
+export function frameInsideAt(frameSvg: string, x: number): {top: number; bottom: number} | undefined {
+    const tags = [...frameSvg.matchAll(/<(?:rect|polyline|polygon|ellipse|circle|path)\b[^>]*>/g)].map(([tag]) => ({tag, width: attr(tag, 'stroke-width') || 0}));
+    const widest = Math.max(0, ...tags.map(t => t.width));
+    if (!widest) return undefined;
+    let top: number | undefined;
+    let bottom: number | undefined;
+    for (const pts of outlines(tags.filter(t => t.width === widest).map(t => t.tag).join('')))
+        for (let k = 1; k < pts.length; k++) {
+            const [[x0, y0], [x1, y1]] = [pts[k - 1], pts[k]];
+            if (x < Math.min(x0, x1) || x > Math.max(x0, x1)) continue;
+            const ys = x0 === x1 ? [y0, y1] : [y0 + ((x - x0) / (x1 - x0)) * (y1 - y0)];
+            for (const y of ys) {
+                if (top === undefined || y < top) top = y;
+                if (bottom === undefined || y > bottom) bottom = y;
+            }
+        }
+    return top === undefined || bottom === undefined || top === bottom ? undefined : {top: top + widest / 2, bottom: bottom - widest / 2};
 }
 
 const round = (v: number) => Math.round(v * 100) / 100;

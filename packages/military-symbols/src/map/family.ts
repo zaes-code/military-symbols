@@ -89,6 +89,14 @@ export interface MilitaryConfig {
      */
     stackUnits: boolean;
     /**
+     * Where a pairing line (AK) to a unit drawn in a bracket ends. `'unit'` (the default): on that unit's frame,
+     * as 2525E 5.3.7.13.4 says ("to the center of the frame or icon"), so the line shows which unit is paired.
+     * `'location'`: on the bracket's location dot, the group's real position, which keeps the line clear of the
+     * bracket. A display choice (2525E 5.3.13 leaves de-cluttering to the display); a unit on its own is the same
+     * either way.
+     */
+    pairingToGroup: 'unit' | 'location';
+    /**
      * Symbols shrink when the map is zoomed out past this scale (1:N): full size at 1:N and closer, then
      * the square root of how far out the map is (half size at four times N), never below half. 0 (the
      * default) never shrinks them. A scale closer than 1:5,000 is taken as 1:5,000: the maps draw each
@@ -97,7 +105,7 @@ export interface MilitaryConfig {
     fullSizeScale: number;
 }
 
-const DEFAULTS: MilitaryConfig = {symbolPx: 40, display: {}, amplifiers: true, halo: 'rgba(255, 255, 255, 0.9)', fullSizeScale: 0, stackUnits: true};
+const DEFAULTS: MilitaryConfig = {symbolPx: 40, display: {}, amplifiers: true, halo: 'rgba(255, 255, 255, 0.9)', fullSizeScale: 0, stackUnits: true, pairingToGroup: 'unit'};
 let config: MilitaryConfig = {...DEFAULTS};
 /**
  * The closest `fullSizeScale` taken. The maps paint each symbol's picture at one meter a pixel (map scale
@@ -108,7 +116,8 @@ const MIN_FULL_SIZE_SCALE = 5000;
 const glyphs = new Map<string, GlyphDef>();
 /**
  * At most this many glyphs are kept: tracks whose direction or text keeps changing draw a new glyph for
- * each value, and the oldest are dropped first (a Map keeps insertion order).
+ * each value, and the least recently drawn are dropped first (a Map keeps insertion order; a glyph drawn
+ * again moves to the end).
  */
 const MAX_GLYPHS = 4000;
 function remember<T>(cache: Map<string, T>, key: string, value: T): void {
@@ -133,6 +142,7 @@ export function configureMilitarySymbols(patch: Partial<MilitaryConfig>): void {
     if (typeof patch.amplifiers === 'boolean') next.amplifiers = patch.amplifiers;
     if (typeof patch.halo === 'string') next.halo = patch.halo;
     if (typeof patch.stackUnits === 'boolean') next.stackUnits = patch.stackUnits;
+    if (patch.pairingToGroup === 'unit' || patch.pairingToGroup === 'location') next.pairingToGroup = patch.pairingToGroup;
     if (typeof patch.fullSizeScale === 'number' && patch.fullSizeScale >= 0) next.fullSizeScale = patch.fullSizeScale > 0 ? Math.max(MIN_FULL_SIZE_SCALE, patch.fullSizeScale) : 0;
     config = next;
     glyphs.clear();
@@ -150,13 +160,35 @@ export function getMilitaryConfig(): Readonly<MilitaryConfig> {
  */
 export function isMilitarySidc(name: unknown): name is string {
     if (typeof name !== 'string') return false;
+    // Asked for every symbol on every paint and pointer move: the answer is kept until a registration changes.
+    if (drawable.version !== extensionsVersion()) drawable = {version: extensionsVersion(), known: new Map(), checked: new Map()};
+    let ok = drawable.checked.get(name);
+    if (ok === undefined) {
+        ok = checkMilitarySidc(name);
+        if (drawable.checked.size >= MAX_GLYPHS) drawable.checked.clear();
+        drawable.checked.set(name, ok);
+    }
+    return ok;
+}
+
+function checkMilitarySidc(name: string): boolean {
     const parsed = parseSidc(name);
     if (!parsed.ok) return false;
     // A letter code: a known coding scheme, and something drawn (not the invalid symbol 5.3.5 draws for a
     // code with no translation).
     // (A symbol keeps the letter standard it was placed as: one any letter standard draws is drawable.)
     // (Drawing it to find out costs up to three renders: the answer is remembered.)
-    if (parsed.sidc.kind === 'letter') return !parsed.problems.some((p) => p.position === 1) && remembered(name, () => LETTER_STANDARDS.some((letterStandard) => !renderSymbol(name, {letterStandard}).invalid));
+    // A line, an area or a METOC code converts but draws nothing here (width 0): not this family's.
+    if (parsed.sidc.kind === 'letter')
+        return (
+            !parsed.problems.some((p) => p.position === 1) &&
+            remembered(name, () =>
+                LETTER_STANDARDS.some((letterStandard) => {
+                    const r = renderSymbol(name, {letterStandard});
+                    return !r.invalid && r.width > 0;
+                }),
+            )
+        );
     // METOC (45, 46) is its own library's, and 47 draws nothing.
     if (['45', '46', '47'].includes(parsed.sidc.symbolSet)) return false;
     const e = getEntity(parsed.sidc.symbolSet, parsed.sidc.entityCode, parsed.sidc.standard) ?? registeredEntity(parsed.sidc.symbolSet, parsed.sidc.entityCode);
@@ -172,7 +204,7 @@ export function isMilitarySidc(name: unknown): name is string {
 
 /** Whether a code that has to be drawn to be known is drawable, kept until a registration changes. */
 function remembered(name: string, draw: () => boolean): boolean {
-    if (drawable.version !== extensionsVersion()) drawable = {version: extensionsVersion(), known: new Map()};
+    if (drawable.version !== extensionsVersion()) drawable = {version: extensionsVersion(), known: new Map(), checked: new Map()};
     let known = drawable.known.get(name);
     if (known === undefined) {
         known = draw();
@@ -183,7 +215,7 @@ function remembered(name: string, draw: () => boolean): boolean {
 }
 
 const LETTER_STANDARDS: readonly LetterStandard[] = ['2525C', '2525B', 'APP-6B'];
-let drawable: {version: number; known: Map<string, boolean>} = {version: -1, known: new Map()};
+let drawable: {version: number; known: Map<string, boolean>; checked: Map<string, boolean>} = {version: -1, known: new Map(), checked: new Map()};
 
 /** The options a symbol draws with: the display options, and the letter standard it keeps. */
 const drawOptions = (props: MilitaryProperties): Omit<SymbolOptions, 'size' | 'amplifiers'> => (props.letterStandard ? {...config.display, letterStandard: props.letterStandard} : config.display);
@@ -204,11 +236,14 @@ function toNumber(v: unknown): number | undefined {
 }
 
 function cleanProps(raw: MilitaryProperties): MilitaryProperties {
+    if (!raw || typeof raw !== 'object') throw new TypeError('a military symbol needs properties.military, with its code in `name`');
     const out: MilitaryProperties = {name: raw.name};
     const amplifiers = cleanAmplifiers(raw.amplifiers);
     if (amplifiers) out.amplifiers = amplifiers;
     if (isPointSize(raw.size)) out.size = raw.size;
-    if (typeof raw.direction === 'number' && isFinite(raw.direction)) out.direction = ((raw.direction % 360) + 360) % 360;
+    // A direction saved as text ("45") is read as the number it is, as Q is.
+    const direction = toNumber(raw.direction);
+    if (direction !== undefined) out.direction = ((direction % 360) + 360) % 360;
     if (LETTER_STANDARDS.includes(raw.letterStandard as LetterStandard)) out.letterStandard = raw.letterStandard;
     // A bracket keeps only its members: ids, each once.
     if (isGroupName(raw.name)) {
@@ -220,9 +255,11 @@ function cleanProps(raw: MilitaryProperties): MilitaryProperties {
 
 /** Saved amplifiers as drawn: text kept, numbers read, the measured ones checked; undefined when none is left. */
 function cleanAmplifiers(raw: unknown): Amplifiers | undefined {
-    if (raw && typeof raw === 'object') {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
         const a: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(raw)) {
+            // Table VI's field letters only (an array's indexes are not fields).
+            if (!/^[A-Z]{1,2}\d?$/.test(k)) continue;
             if (k === 'Q') {
                 // A direction saved as text ("45") is read as the number it is; anything else is dropped.
                 const q = toNumber(v);
@@ -232,10 +269,12 @@ function cleanAmplifiers(raw: unknown): Amplifiers | undefined {
                 const direction = toNumber(aj?.direction);
                 const length = toNumber(aj?.length);
                 if (direction !== undefined && length !== undefined && length > 0) a[k] = {direction, length};
-            } else if (typeof v === 'string' && v.trim() !== '') a[k] = v;
+            }
+            // The measured ones before text: one saved as text ({AK: "pair"}) is not one, and once threw when painted.
             else if (k === 'AH') a[k] = cleanAreaOfUncertainty(v);
             else if (k === 'AI') a[k] = cleanTrailer(v);
             else if (k === 'AK') a[k] = cleanPairingLine(v);
+            else if (typeof v === 'string' && v.trim() !== '') a[k] = v;
             if (a[k] === undefined) delete a[k];
         }
         if (Object.keys(a).length) return a as Amplifiers;
@@ -279,6 +318,8 @@ export class MilitaryCollection extends SymbolCollection<'military', MilitaryPro
     private readonly unitsOf = new Map<string, readonly string[]>();
     /** Set while the collection writes its own group changes, which it does not react to again. */
     private grouping = false;
+    /** The id `replace` is removing and adding again: its links and bracket are kept. */
+    private replacing: string | undefined;
 
     constructor() {
         super(MILITARY_SCHEMA);
@@ -297,18 +338,19 @@ export class MilitaryCollection extends SymbolCollection<'military', MilitaryPro
                 this.syncAll();
                 // A restored state may name units that are gone (a file, an undo step taken mid-change).
                 for (const id of [...this.unitsOf.keys()]) this.tidyGroup(id);
+                this.unlinkMissing();
             } else if (change.type === 'remove') {
                 this.index(change.id);
+                // A symbol replaced in place (`replace`) keeps its links and its place in a bracket.
+                if (change.id === this.replacing) return;
+                // Cut at once, so whatever the removal is saved as (an undo step taken right after it) is
+                // the finished state: cut later, the saved state named the gone symbol, and restoring it
+                // cut it again, so undo never brought it back.
                 const bracket = this.bracketOf.get(change.id);
                 const units = this.unitsOf.get(change.id);
-                // A symbol replaced in place (removed, then added with the same id) keeps its links and its
-                // place in a bracket: wait until the current task has run before cutting them.
-                queueMicrotask(() => {
-                    if (this.has(change.id)) return;
-                    this.unlink(change.id);
-                    if (units) this.removeGroup(change.id, units);
-                    else if (bracket) this.leaveGroup(change.id, bracket);
-                });
+                this.unlink(change.id);
+                if (units) this.removeGroup(change.id, units);
+                else if (bracket) this.leaveGroup(change.id, bracket);
             } else {
                 // One symbol, or many changed together (`ids`).
                 for (const id of 'ids' in change ? (change as {ids: readonly string[]}).ids : [change.id]) {
@@ -316,11 +358,27 @@ export class MilitaryCollection extends SymbolCollection<'military', MilitaryPro
                     if (f) this.hold(f);
                     this.index(id, f);
                     this.syncFrom(id);
-                    // With no bracket anywhere, only a symbol that has just become one has group work to do.
-                    if (!this.grouping && (this.unitsOf.size || (f && isGroupName(f.properties.military.name)))) this.syncGroup(id);
+                    // Only a bracket, a unit in one, or a symbol that has just become a bracket has group work to do:
+                    // a bracket elsewhere on the map once cost every moving symbol this check.
+                    if (!this.grouping && (this.bracketOf.has(id) || this.unitsOf.has(id) || (f && isGroupName(f.properties.military.name)))) this.syncGroup(id);
                 }
             }
         });
+    }
+
+    /**
+     * Replaces a symbol in place (a new code, say): the same id, its pairing lines and its place in a
+     * bracket kept. A plain remove and add cuts them, as for any removed symbol. Returns the id.
+     */
+    replace(id: string, feature: MilitaryFeature): string {
+        if (!this.has(id)) return this.add(feature);
+        this.replacing = id;
+        try {
+            this.remove(id);
+            return this.add({...feature, id});
+        } finally {
+            this.replacing = undefined;
+        }
     }
 
     /** The bracket a symbol is in, by its id: undefined for a symbol on its own. */
@@ -374,13 +432,24 @@ export class MilitaryCollection extends SymbolCollection<'military', MilitaryPro
         }
     }
 
-    /** Records a bracket's units (or forgets a symbol that is no longer one). */
-    private indexGroup(id: string): void {
+    /**
+     * Records a bracket's units (or forgets a symbol that is no longer one). `strict`, once a load has
+     * finished: a bracket holds units, never a bracket, and a unit is in one bracket, the first to name it (a
+     * file can say otherwise; the API never does). Not while a load runs: its brackets name units by ids the
+     * load is still renaming.
+     */
+    private indexGroup(id: string, strict = false): void {
         groupsVersion++;
         const f = this.get(id);
         const before = this.unitsOf.get(id);
-        const now = f && isGroupName(f.properties.military.name) ? (f.properties.military.members ?? []) : undefined;
         if (before) for (const unit of before) if (this.bracketOf.get(unit) === id) this.bracketOf.delete(unit);
+        const members = f && isGroupName(f.properties.military.name) ? (f.properties.military.members ?? []) : undefined;
+        const now = strict
+            ? members?.filter((u) => {
+                  const member = this.get(u);
+                  return !(member && isGroupName(member.properties.military.name)) && (this.bracketOf.get(u) ?? id) === id;
+              })
+            : members;
         if (now) {
             this.unitsOf.set(id, now);
             for (const unit of now) this.bracketOf.set(unit, id);
@@ -591,25 +660,50 @@ export class MilitaryCollection extends SymbolCollection<'military', MilitaryPro
         // renamed named units of another bracket.
         this.bracketOf.clear();
         this.unitsOf.clear();
-        for (const f of this.list()) this.indexGroup(String(f.id));
+        for (const f of this.list()) this.indexGroup(String(f.id), true);
         for (const f of this.list()) this.hold(f);
-        for (const id of [...this.unitsOf.keys()]) this.tidyGroup(id);
+        for (const id of [...this.unitsOf.keys()]) {
+            // A bracket's saved members as indexed (nested brackets and units named twice left out), and its
+            // units on its location, where they are drawn from.
+            const props = this.get(id)?.properties.military;
+            const units = this.unitsOf.get(id) ?? [];
+            if (props && JSON.stringify(props.members ?? []) !== JSON.stringify(units)) this.setProperties(id, {members: [...units]});
+            this.tidyGroup(id);
+            if (this.unitsOf.has(id)) this.syncGroup(id);
+        }
+        this.unlinkMissing();
         return result;
+    }
+
+    /** Pairing lines whose target is not here (a file's, a restored state's) lose the link: a symbol added later with that id is not theirs. */
+    private unlinkMissing(): void {
+        for (const [source, target] of [...this.linkOf]) {
+            if (this.has(target)) continue;
+            const ak = this.get(source)?.properties.military.amplifiers?.AK;
+            if (ak?.target === target) this.setLink(source, {...ak, target: undefined});
+        }
     }
 }
 
 /**
  * Where a linked pairing line ends: its target's frame center (a headquarters' frame stands above its
  * location), projected, at the given resolution; undefined when the line's collection does not hold it.
+ * `lifted`: the symbols stand off the ground, so the line ends at the target's location.
  */
-function pairedEnd(source: MilitaryFeature, ak: PairingLine | undefined, resolution: number): ProjectedPosition | undefined {
+function pairedEnd(source: MilitaryFeature, ak: PairingLine | undefined, resolution: number, lifted = false): ProjectedPosition | undefined {
     const target = ak?.target ? owners.get(source)?.get(ak.target) : undefined;
     const props = target?.properties?.military;
     const at = target ? anchorOf(target) : undefined;
     if (!props || !at || !isMilitarySidc(props.name)) return undefined;
+    if (lifted) return at;
     const c = militaryBox(props).center;
-    const k = militaryScale(props, resolution) * resolution;
-    return [at[0] + c.x * k, at[1] - c.y * k];
+    // A target in a bracket is drawn in its place there, at the bracket's scale; or the line stops at the
+    // bracket's location, when so configured.
+    const slot = slotOf(target!);
+    if (slot && config.pairingToGroup === 'location') return at;
+    const k = (slot ? groupScale(resolution) : militaryScale(props, resolution)) * resolution;
+    const s = slot ?? {x: 0, y: 0};
+    return [at[0] + (s.x + c.x) * k, at[1] - (s.y + c.y) * k];
 }
 
 /**
@@ -618,25 +712,51 @@ function pairedEnd(source: MilitaryFeature, ak: PairingLine | undefined, resolut
  * which the painter's underlay draws.
  */
 function pictured(props: MilitaryProperties): Amplifiers | undefined {
-    let shown: Record<string, unknown> | undefined = config.amplifiers && props.amplifiers ? {...props.amplifiers} : undefined;
-    if (shown) for (const k of MAP_AMPLIFIERS) delete shown[k];
-    if (props.direction !== undefined) shown = {...(shown ?? {}), Q: props.direction};
-    return shown && Object.keys(shown).length ? (shown as Amplifiers) : undefined;
+    // Built without `delete`, which turns an object into a slow dictionary for every later read.
+    const shown: Record<string, unknown> = {};
+    let any = false;
+    if (config.amplifiers && props.amplifiers)
+        for (const [k, v] of Object.entries(props.amplifiers)) {
+            if ((MAP_AMPLIFIERS as readonly string[]).includes(k)) continue;
+            shown[k] = v;
+            any = true;
+        }
+    if (props.direction !== undefined) {
+        shown.Q = props.direction;
+        any = true;
+    }
+    return any ? (shown as Amplifiers) : undefined;
 }
 
 /** The halo behind text on the map: the display options' `textHaloColor`, else the configured halo. */
 const haloColor = (): string => config.display.textHaloColor ?? config.halo;
 
-/** Everything a symbol's picture depends on, for the caches. */
-const lookKey = (props: MilitaryProperties): string => JSON.stringify([props.name, pictured(props) ?? null, props.letterStandard ?? null]);
+/** Each properties object's look key, kept while the configuration and registrations stay. */
+const lookKeys = new WeakMap<MilitaryProperties, {config: MilitaryConfig; extensions: number; key: string}>();
+
+/**
+ * Everything a symbol's picture depends on, for the caches. Made once per properties object: a pointer
+ * moving over a map asks every symbol's pick box, each through this key.
+ */
+const lookKey = (props: MilitaryProperties): string => {
+    const known = lookKeys.get(props);
+    if (known && known.config === config && known.extensions === extensionsVersion()) return known.key;
+    const key = JSON.stringify([props.name, pictured(props) ?? null, props.letterStandard ?? null]);
+    lookKeys.set(props, {config, extensions: extensionsVersion(), key});
+    return key;
+};
 
 /** The glyph a symbol draws as, at the configured size, cached by everything that changes it. */
 export function militaryGlyph(props: MilitaryProperties): GlyphDef {
     freshCache();
-    const amplifiers = pictured(props);
     const key = lookKey(props);
     let glyph = glyphs.get(key);
-    if (!glyph) {
+    if (glyph) {
+        // Most recently used last, so the cache drops what has not been drawn for longest.
+        glyphs.delete(key);
+        glyphs.set(key, glyph);
+    } else {
+        const amplifiers = pictured(props);
         const rendered = renderSymbol(props.name, {...drawOptions(props), size: config.symbolPx, amplifiers});
         glyph = svgToGlyph(rendered, GLYPH_PX);
         remember(glyphs, key, glyph);
@@ -814,6 +934,11 @@ export const MILITARY_PAINTER: SymbolPainter<MilitaryFeature> = {
         if (!props || !a || !(a.AH || a.AI || a.AK)) return [];
         const at = anchorOf(feature);
         if (!at || !isMilitarySidc(props.name)) return [];
+        // Drawn off the ground (up a leader line, or at its altitude in 3D), the frame is not on the ground the
+        // underlay lies on: the pairing line runs between the locations, where the leader or drop lines meet
+        // the ground, so each line carries the eye up to its frame. Measured toward a frame on the ground, it
+        // started some way north of the location, on open ground, and further the further out the view.
+        if (context.lifted) return dynamicAmplifierPaints(a, at, at, fromMercator(at)[1], pairedEnd(feature, a.AK, context.resolution, true));
         // The frame's center, for the pairing line: above the location for a headquarters, in its place for a
         // unit in a bracket.
         const slot = slotOf(feature) ?? {x: 0, y: 0};

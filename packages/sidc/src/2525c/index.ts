@@ -40,6 +40,9 @@ const IDENTITY: Readonly<Record<string, readonly [string, string]>> = {
 /** Position 4 (Table A-I) to 2525D status. */
 const STATUS: Readonly<Record<string, string>> = {A: '1', P: '0', C: '2', D: '3', X: '4', F: '5'};
 
+/** A tactical graphic's position 4 (Table B-I): Suspected is 2525D's Planned/Anticipated/Suspect, Known is Present. */
+const GRAPHIC_STATUS: Readonly<Record<string, string>> = {A: '1', S: '1', P: '0', K: '0'};
+
 /** Position 11 (Table A-II): headquarters, task force and feint/dummy, as 2525D's digit. */
 const HQ_TF_DUMMY: Readonly<Record<string, string>> = {A: '2', B: '6', C: '3', D: '7', E: '4', F: '1', G: '5'};
 
@@ -114,38 +117,30 @@ export function convert2525C(input: string): Convert2525CResult {
     const metoc = code[0] === 'W';
     const graphic = code[0] === 'G';
     const [context, standardIdentity] = metoc ? ['0', '0'] : IDENTITY[code[1]] ?? ['0', '1'];
-    const status = metoc || blank(code[3]) ? '0' : STATUS[code[3]] ?? '0';
+    const status = metoc || blank(code[3]) ? '0' : ((graphic ? GRAPHIC_STATUS : STATUS)[code[3]] ?? '0');
 
+    // Positions 11-12: Table A-II; for a tactical graphic Table B-II (a dash, then the echelon); unused in
+    // signals intelligence (Table D-I). Values a table does not define are in the parse's problems already.
     let hqTfDummy = specialC2 ? '2' : '0';
     let amplifyingDescriptor = '00';
-    if (!metoc && !graphic) {
-        const [m1, m2] = [code[10], code[11]];
+    const [m1, m2] = [code[10], code[11]];
+    if (graphic) {
+        if (blank(m1) && ECHELON[m2]) amplifyingDescriptor = ECHELON[m2];
+    } else if (!metoc && code[0] !== 'I') {
         const pair = m1 + m2;
         if (m1 === 'H') {
             if (m2 === 'B') hqTfDummy = '1';
-            else if (!blank(m2)) problems.push({position: 12, message: `installation modifier ${m2} is not defined`});
         } else if (m1 === 'M' || m1 === 'N') {
             if (MOBILITY[pair]) amplifyingDescriptor = MOBILITY[pair];
-            else problems.push({position: 11, message: `mobility modifier ${pair} is not defined`});
         } else {
-            if (!blank(m1)) {
-                if (HQ_TF_DUMMY[m1]) hqTfDummy = HQ_TF_DUMMY[m1];
-                else problems.push({position: 11, message: `symbol modifier ${m1} is not defined`});
-            }
-            if (!blank(m2)) {
-                if (ECHELON[m2]) amplifyingDescriptor = ECHELON[m2];
-                else problems.push({position: 12, message: `echelon ${m2} is not defined`});
-            }
+            if (HQ_TF_DUMMY[m1]) hqTfDummy = HQ_TF_DUMMY[m1];
+            if (ECHELON[m2]) amplifyingDescriptor = ECHELON[m2];
         }
     }
 
-    let country = '000';
+    // A digraph GENC lacks is in the parse's problems.
     const digraph = code.slice(12, 14);
-    if (!metoc && /^[A-Z]{2}$/.test(digraph)) {
-        const numeric = countryOf(digraph);
-        if (numeric) country = numeric;
-        else problems.push({position: 13, message: `country ${digraph} is not a GENC code`});
-    }
+    const country = !metoc && /^[A-Z]{2}$/.test(digraph) ? (countryOf(digraph) ?? '000') : '000';
 
     let one = sector(s1);
     const two = sector(s2);
@@ -158,6 +153,8 @@ export function convert2525C(input: string): Convert2525CResult {
         one = {code: '00', identifier: '0'};
         v = '11';
     }
+    // A version 10 code's Set C is a national extension (2525D A.5.5): a country or common modifier needs version 11.
+    if (v === '10' && (country !== '000' || one.identifier !== '0' || two.identifier !== '0')) v = '11';
     const sidc = formatNumericSidc({
         version: v,
         context,

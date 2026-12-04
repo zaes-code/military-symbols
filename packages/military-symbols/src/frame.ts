@@ -5,9 +5,9 @@
 import type {NumericSidc} from '@zaes/sidc';
 
 /** The frame family of a standard identity (Table A-III), as the parts key it: unknown, friend, neutral, hostile. */
-export type Family = 'unknown' | 'friend' | 'neutral' | 'hostile';
+type Family = 'unknown' | 'friend' | 'neutral' | 'hostile';
 
-export function familyOf(standardIdentity: string): Family {
+function familyOf(standardIdentity: string): Family {
     switch (standardIdentity) {
         case '2':
         case '3':
@@ -65,7 +65,7 @@ export const FAMILY_KEY: Record<Family, string> = {unknown: '1', friend: '3', ne
  * has no frame. Signals intelligence takes the frame of the object's dimension (Appendix J, Table
  * J-I); with none given, it takes the land equipment frame.
  */
-export const DEFAULT_FRAME_SHAPE: Readonly<Record<string, string>> = {
+const DEFAULT_FRAME_SHAPE: Readonly<Record<string, string>> = {
     '00': '0',
     '01': '2',
     '02': '2',
@@ -90,7 +90,7 @@ export const DEFAULT_FRAME_SHAPE: Readonly<Record<string, string>> = {
  * dismounted individual's (6) are too but for the friend hexagon, whose feint/dummy is drawn for it
  * (`hqSetFor`).
  */
-export const HQ_SET_FOR_SHAPE: Readonly<Record<string, string>> = {'1': '05', '2': '01', '3': '10', '4': '15', '5': '20', '6': '10', '7': '35', '8': '10', '9': '10', A: '30'};
+const HQ_SET_FOR_SHAPE: Readonly<Record<string, string>> = {'1': '05', '2': '01', '3': '10', '4': '15', '5': '20', '6': '10', '7': '35', '8': '10', '9': '10', A: '30'};
 
 /**
  * The headquarters, task force and dummy marks Table VI gives a frame shape, as position 8's bits (1

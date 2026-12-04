@@ -81,5 +81,5 @@ export const CONDITION_BAR: Readonly<Record<string, string>> = {
     '2': 'rgb(0,255,0)',
     '3': 'rgb(255,255,0)',
     '4': 'rgb(255,0,0)',
-    '5': 'rgb(0,0,255)',
+    '5': 'rgb(0,168,255)',
 };

@@ -9,10 +9,37 @@ import {textWidth} from './amplifiers.js';
 export type Box = readonly [number, number, number, number];
 
 /** The elements a registered drawing may use: what the SVG, canvas and map glyph readers all draw. */
-export const DRAWN_ELEMENTS: readonly string[] = ['g', 'path', 'line', 'polyline', 'polygon', 'rect', 'circle', 'ellipse', 'text'];
+const DRAWN_ELEMENTS: readonly string[] = ['g', 'path', 'line', 'polyline', 'polygon', 'rect', 'circle', 'ellipse', 'text'];
 
-type Matrix = readonly [number, number, number, number, number, number];
+/** An SVG transform as [a, b, c, d, e, f]. */
+export type Matrix = readonly [number, number, number, number, number, number];
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+
+/** Attributes whose value is a length: a unit written after it (`12px`) is dropped, as every reader takes user units. */
+const LENGTHS = new Set(['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'stroke-width', 'font-size']);
+
+/**
+ * A host's drawing written as every reader of this library reads it alike: attributes double-quoted (the
+ * map's and the canvas's readers take no single quotes), lengths without a `px` unit, and numeric character
+ * references written as the characters they stand for. Run before the drawing is stored.
+ */
+export function normalizeMarkup(svg: string): string {
+    const escaped = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return svg
+        .replace(TAG, (whole, close: string, name: string, attrs: string, self: string, special: string) => {
+            if (special || close) return whole;
+            const a = attributes(attrs);
+            const written = Object.entries(a).map(([k, v]) => {
+                const value = LENGTHS.has(k.toLowerCase()) ? v.replace(/^\s*(-?[\d.]+(?:e-?\d+)?)\s*px\s*$/i, '$1') : v;
+                return ` ${k}="${value.replace(/"/g, "'")}"`;
+            });
+            return `<${name}${written.join('')}${self ? '/' : ''}>`;
+        })
+        .replace(/&#(x[0-9a-f]+|\d+);/gi, (whole, n: string) => {
+            const code = n[0] === 'x' || n[0] === 'X' ? parseInt(n.slice(1), 16) : parseInt(n, 10);
+            return Number.isFinite(code) && code > 0x1f && code <= 0x10ffff ? escaped(String.fromCodePoint(code)) : whole;
+        });
+}
 
 const TAG = /<(\/?)([A-Za-z][\w:.-]*)\b([^>]*?)(\/?)>|<([!?])/g;
 const ATTR = /([A-Za-z_:][\w:.-]*)\s*=\s*("([^"]*)"|'([^']*)')/g;
