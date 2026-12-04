@@ -6,7 +6,7 @@ point control measures.
 
 ![Friendly and hostile mechanized infantry battalions with their amplifiers, and three support companies at one location in their bracket](https://www.zaes.com/img/military-symbols/military-symbols-board.svg)
 
-**[Documentation](https://www.zaes.com/docs/military-symbols/)**
+**[Documentation](https://www.zaes.com/docs/military-symbols/)** · **[Live demo](https://www.zaes.com/docs/military-symbols/demo/)** · [Changelog](CHANGELOG.md)
 
 ```bash
 npm install @zaes/military-symbols

@@ -515,7 +515,7 @@ function compose(sidc: NumericSidc, given: SymbolOptions, problems: string[], ow
             if (hosted && !entity) problems.push(`entity ${sidc.entityCode} is not in symbol set ${sidc.symbolSet} of the standard: drawn with the registered ${registeredEntity(sidc.symbolSet, sidc.entityCode)?.name ?? 'icon'}`);
             const iconType = hosted?.part ? hosted.iconType : entity?.iconType;
             const scale = options.iconScale ?? (options.enlargeIcons ? 'fit' : 1);
-            if (icon && scale !== 1) {
+            if (icon?.[4] && scale !== 1) {
                 // Only an icon with one drawing for every frame: a drawing per frame family is made to sit
                 // against its frame, and moving it would break that.
                 const single = iconType === 'Main' && (hosted?.part ? icon === hosted.part : icon === part(sidc.symbolSet + sidc.entityCode));
@@ -530,10 +530,14 @@ function compose(sidc: NumericSidc, given: SymbolOptions, problems: string[], ow
                 }
             }
             if (icon && sidc.symbolSet === '25') icon = legibleLines(icon, (options.minLineWidth ?? 1.5) / ((options.size ?? 50) / OCTAGON.height));
+            // An entity drawn as nothing (10 110000, Command and Control: its icon is the AA field) adds no
+            // layer: its empty box, at the origin, would stretch the symbol's bounds and place amplifiers there.
             if (icon) {
-                layers.push(iconLayer(icon, iconLine, iconWhite));
-                iconBox = [icon[0], icon[1], icon[2], icon[3]];
-                iconSvg = layers[layers.length - 1].svg;
+                if (icon[4]) {
+                    layers.push(iconLayer(icon, iconLine, iconWhite));
+                    iconBox = [icon[0], icon[1], icon[2], icon[3]];
+                    iconSvg = layers[layers.length - 1].svg;
+                }
             }
             else if (!entity) {
                 // An entity the standard does not define cannot be translated into a symbol (5.3.5).

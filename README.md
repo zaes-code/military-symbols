@@ -6,8 +6,8 @@ headquarters, task force, echelon and mobility marks, and every amplifier, in SV
 
 ![Friendly and hostile mechanized infantry battalions with their amplifiers, and three support companies at one location in their bracket](media/military-symbols-board.svg)
 
-**[Live sample](https://www.zaes.com/docs/military-symbols/demo/index.html)** ·
 **[Documentation](https://www.zaes.com/docs/military-symbols/)** ·
+**[Live demo](https://www.zaes.com/docs/military-symbols/demo/)** ·
 [Product page](https://www.zaes.com/military-symbols)
 
 ```bash

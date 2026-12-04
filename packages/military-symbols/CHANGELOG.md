@@ -16,6 +16,10 @@ the npm publish dates — when a version actually became installable.
 
 ### Fixed
 
+- **Command and Control (10 110000) is drawn at the size of every other land unit.** Its icon is the AA field, so
+  it draws nothing, but its empty drawing stretched the symbol's box to the drawing area's corner: the picture came
+  out about twice as large as the frame (the frame looked small in a fixed-size thumbnail), and an engagement bar (AO)
+  sat far above it.
 - **Reading a registered icon's SVG takes linear time.** Four patterns that read attributes, tags and `transform`
   values could take seconds on a long malformed string (a run of name characters with no `=`, or of `scale(`),
   as a host's `registerIcons` drawing or the map's glyph reader might be given. Drawings are unchanged.
